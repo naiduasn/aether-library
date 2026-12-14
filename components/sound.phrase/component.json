@@ -1,0 +1,136 @@
+{
+ "format": "aether.component/0.1",
+ "id": "sound.phrase",
+ "version": "0.1.0",
+ "kind": "sound",
+ "summary": "A short sampled phrase or chord on an instrument from the pinned VSCO-2-CE set used by Windward.",
+ "symbol": "phrase",
+ "sources": [],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "music"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "instrument",
+   "type": "enum",
+   "default": "pn",
+   "unit": "1",
+   "description": "Sample key in the pinned manifest.",
+   "values": [
+    "pn",
+    "vn1",
+    "vn2",
+    "vs1",
+    "vs2",
+    "ce1",
+    "ce3",
+    "cs1",
+    "cs2",
+    "hn1",
+    "hn2",
+    "tb"
+   ]
+  },
+  {
+   "name": "pitches",
+   "type": "ints",
+   "default": [
+    64
+   ],
+   "min": 21,
+   "max": 108,
+   "unit": "midi",
+   "description": "Notes in order."
+  },
+  {
+   "name": "start_s",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 600,
+   "unit": "s",
+   "description": "Start. Accepts a cue."
+  },
+  {
+   "name": "spacing_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 8,
+   "unit": "s",
+   "description": "Time between notes. 0 plays a chord."
+  },
+  {
+   "name": "velocity",
+   "type": "float",
+   "default": 0.6,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Note velocity."
+  },
+  {
+   "name": "hold_s",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.05,
+   "max": 30,
+   "unit": "s",
+   "description": "Note length."
+  },
+  {
+   "name": "gain_db",
+   "type": "float",
+   "default": 0.0,
+   "min": -60,
+   "max": 12,
+   "unit": "dB",
+   "description": "Gain."
+  }
+ ],
+ "binding": {
+  "engine": "resonance",
+  "module": "resonance.sampler",
+  "samples": {
+   "path": "examples/windward/music/samples.json",
+   "sha256": "400f47cd68eb629465aa16ebf3dc6658861541c71891979caa81572688d55a0f",
+   "repository": "https://github.com/naiduasn/Aether",
+   "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+   "upstream": "https://github.com/sgossner/VSCO-2-CE",
+   "upstream_revision": "440300901dfe9275fd84e0b7763af1f8443ae62e",
+   "upstream_license": "CC0-1.0"
+  }
+ },
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "note",
+    "component": "sound.phrase@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "not-applicable"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Data-only binding. Samples stay in Aether's pinned CC0 manifest and are not copied.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:293d5edff320fb7f2bf13875760e75777fe98ec07e3b3b85ede9bc8373e36118"
+}
