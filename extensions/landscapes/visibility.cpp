@@ -57,7 +57,8 @@ int main() {
     bare.relief_m = 0;
     bare.bend_m = 1;
     float3 farEye = float3(20, 1.01, 0);
-    assert(shade(bare, farEye, float3(0, 0, 1)) == 1.e5f);
+    assert(shade(bare, farEye, normalize(float3(0, -1.e-6, 1))) == 1.e5f);
+    assert(maxSteps == 286);  // Initial sample plus 285 advances to 4 km.
     assert(maxSteps <= 288 && maxCells <= 96);
     printf("maximum march %d, maximum grove %d\n", maxSteps, maxCells);
 }
