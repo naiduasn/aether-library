@@ -40,7 +40,7 @@ python3 -m venv .venv
 .venv/bin/python -m unittest discover tests
 ```
 
-`check` validates every manifest, preset, digest, helper declaration and test scene, then composes both fixtures. The tests cover digest scope, tampering, attachment and capability rejection, range and version errors, parameter changes and the Studio S0.1 revision: moving `friend_enters` from 8 s to 9 s changes only the friend's flight constant and shifts the strings from sample 384,000 to 432,000. After reviewing a component change, run `tools/aetherlib.py seal` and then `tools/aetherlib.py lock` on each project.
+`check` validates every manifest, preset, digest, helper declaration and test scene, then composes both fixtures. The tests cover digest scope, tampering, attachment and capability rejection, range and version errors, parameter changes and the Studio S0.1 revision: moving `friend_enters` from 8 s to 9 s changes only the friend's flight constant and moves the strings and piano from sample 384,000 to 432,000. The final chord and both flutters follow the join. Sustains stop at the project boundary. Foley tails are trimmed and attacks outside the film are rejected. After reviewing a component change, run `tools/aetherlib.py seal` and then `tools/aetherlib.py lock` on each project.
 
 ### Handoff to Aether
 

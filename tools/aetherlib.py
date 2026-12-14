@@ -63,10 +63,17 @@ def in_range(version, spec):
     return True
 
 
+def source_path(folder, name):
+    path = folder / name
+    if not re.fullmatch(r"[A-Za-z0-9_-]+[.]metal", name) or path.is_symlink() or not path.is_file():
+        raise Invalid(f"expected a local Metal source in {folder}: {name!r}")
+    return path
+
+
 def component_digest(folder, manifest):
     """Digest of a manifest without its digest field, plus every source file's bytes."""
     body = {k: v for k, v in manifest.items() if k != "digest"}
-    sources = {name: digest_bytes((folder / name).read_bytes()) for name in manifest.get("sources", [])}
+    sources = {name: digest_bytes(source_path(folder, name).read_bytes()) for name in manifest.get("sources", [])}
     return digest_bytes(canonical({"manifest": body, "sources": sources}))
 
 
@@ -75,7 +82,7 @@ def package_files(root=ROOT):
     pkg = load_json(root / PACKAGE_FILE)
     files = [root / PACKAGE_FILE, root / PRESETS_FILE]
     for cid in pkg["components"]:
-        files += sorted(p for p in (root / "components" / cid).rglob("*") if p.is_file())
+        files += sorted(p for p in (root / "components" / cid).rglob("*") if p.is_file() and not p.name.startswith("."))
     return files
 
 
@@ -90,11 +97,18 @@ class Package:
         self.manifest = load_json(self.root / PACKAGE_FILE)
         self.components = {}
         for cid in self.manifest["components"]:
-            if not re.match(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$", cid):
+            if not re.fullmatch(r"[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*", cid):
                 raise Invalid(f"component {cid!r} must be a folder under components/; studies/ belongs to L0.2")
             folder = self.root / "components" / cid
+            if cid in self.components:
+                raise Invalid(f"duplicate component {cid}")
+            if folder.is_symlink() or (folder / "component.json").is_symlink():
+                raise Invalid(f"symlink in component {cid}")
             self.components[cid] = load_json(folder / "component.json")
-        self.presets = {p["id"]: p for p in load_json(self.root / PRESETS_FILE)["presets"]}
+        presets = load_json(self.root / PRESETS_FILE)["presets"]
+        self.presets = {p["id"]: p for p in presets}
+        if len(self.presets) != len(presets):
+            raise Invalid("duplicate preset id")
 
     @property
     def kinds(self):
@@ -102,7 +116,7 @@ class Package:
 
     def source(self, cid):
         m = self.components[cid]
-        return "".join((self.root / "components" / cid / s).read_text(encoding="utf-8") for s in m["sources"])
+        return "".join(source_path(self.root / "components" / cid, s).read_text(encoding="utf-8") for s in m["sources"])
 
     def find(self, ref):
         cid, _, version = ref.partition("@")
@@ -166,6 +180,8 @@ def check_component(pkg, cid):
     for ctrl in m["controls"]:
         if ctrl["type"] not in TYPES or not NAME.match(ctrl["name"]) or not ctrl.get("unit") or not ctrl.get("description"):
             raise Invalid(f"{where}: control {ctrl['name']} needs a known type, snake_case name, unit and description")
+        if m["kind"] != "sound" and ctrl["type"] in ("enum", "ints"):
+            raise Invalid(f"{where}: visual controls must be scalar or float3")
         if ctrl["type"] in ("float", "int", "float3", "ints") and ("min" not in ctrl or "max" not in ctrl):
             raise Invalid(f"{where}: numeric control {ctrl['name']} needs min and max")
         check_value(ctrl, ctrl["default"], where)
@@ -236,6 +252,7 @@ def check_package(root=ROOT):
     version_tuple(p["version"])
     for cid in pkg.components:
         check_component(pkg, cid)
+    ordered_components(pkg, pkg.components)
     for preset in pkg.presets.values():
         check_preset(pkg, preset)
     for cid, m in pkg.components.items():
@@ -269,10 +286,20 @@ def resolve(project, pkg):
             if isinstance(value, dict):
                 if controls[name]["unit"] != "s" or set(value) - {"cue", "offset_s"} or value.get("cue") not in cues:
                     raise Invalid(f"{iid}.{name}: a cue reference needs a seconds control and a cue from the project")
-                value = cues[value["cue"]] + value.get("offset_s", 0)
+                at, offset = cues[value["cue"]], value.get("offset_s", 0)
+                if any(type(x) not in (int, float) for x in (at, offset)):
+                    raise Invalid(f"{iid}.{name}: cue and offset must be numeric seconds")
+                value = at + offset
             values[name] = value
         for name, value in values.items():
             check_value(controls[name], value, iid)
+        for start, end in (("ramp_start_s", "ramp_end_s"), ("fade_start_s", "fade_end_s"),
+                           ("climb_start_s", "climb_end_s"), ("sag_start_s", "sag_end_s"),
+                           ("climb_start_s", "sag_end_s")):
+            if start in values and end in values and values[start] >= values[end]:
+                raise Invalid(f"{iid}: {end} must follow {start}")
+        if "fade_start_s" in values and values["start_s"] > values["fade_start_s"]:
+            raise Invalid(f"{iid}: rain cannot fade before it starts")
         out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
     for iid, inst in out.items():
         m = inst["component"]
@@ -305,13 +332,17 @@ def struct_name(m):
 
 
 def ordered_components(pkg, used):
-    order, seen = [], set()
+    order, seen, visiting = [], set(), set()
 
     def visit(cid):
+        if cid in visiting:
+            raise Invalid(f"dependency cycle at {cid}")
         if cid not in seen:
-            seen.add(cid)
+            visiting.add(cid)
             for dep in pkg.components[cid]["dependencies"]:
                 visit(dep["id"])
+            visiting.remove(cid)
+            seen.add(cid)
             order.append(cid)
     for cid in sorted(used):
         visit(cid)
@@ -398,7 +429,8 @@ def compose_metal(pkg, insts):
     return "".join(parts)
 
 
-def compose_sound(insts, rate):
+def compose_sound(insts, rate, duration=None):
+    stop = round(duration * rate) if duration is not None else None
     plan = []
     for iid, x in insts.items():
         m, c = x["component"], x["controls"]
@@ -408,6 +440,10 @@ def compose_sound(insts, rate):
         if m["symbol"] == "foley":
             if c["end_s"] <= c["start_s"]:
                 raise Invalid(f"{iid}: end_s must follow start_s")
+            if stop is not None:
+                c = dict(c, end_s=min(c["end_s"], duration))
+            if at(c["start_s"]) >= at(c["end_s"]):
+                raise Invalid(f"{iid}: Foley exceeds the project duration")
             args = {"intensity": c["intensity"], "seconds": c["end_s"] - c["start_s"]}
             if c["generator"] == "rain":
                 args["surface"] = c["surface"]
@@ -418,24 +454,30 @@ def compose_sound(insts, rate):
         else:
             notes = [{"pitch": p, "start_sample": at(c["start_s"] + k * c["spacing_s"]),
                       "length_samples": at(c["hold_s"]), "velocity": c["velocity"]} for k, p in enumerate(c["pitches"])]
+            if stop is not None:
+                for note in notes:
+                    remaining = stop - note["start_sample"]
+                    if remaining <= 0:
+                        raise Invalid(f"{iid}: note starts outside the project")
+                    note["length_samples"] = min(note["length_samples"], remaining)
             plan.append({"instance": iid, "call": "resonance.sampler", "instrument": c["instrument"],
                          "samples_sha256": m["binding"]["samples"]["sha256"], "notes": notes, "gain_db": c["gain_db"]})
     return plan
 
 
 def lock(project, pkg, insts):
-    used = sorted({x["component"]["id"] for x in insts.values()})
+    used = ordered_components(pkg, {x["component"]["id"] for x in insts.values()})
     return {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
             "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
 
 
 def compose(project, pkg=None, pinned=True):
-    pkg = pkg or Package()
+    pkg = pkg or check_package()
     engine = project.get("engine")
     if engine and not in_range(engine["aether"], pkg.manifest["engine"]["compatible"]):
         raise Invalid(f"Aether {engine['aether']} is outside {pkg.manifest['engine']['compatible']}")
     insts = resolve(project, pkg)
-    result = {"metal": compose_metal(pkg, insts), "sound": compose_sound(insts, project.get("sample_rate", 48000)),
+    result = {"metal": compose_metal(pkg, insts), "sound": compose_sound(insts, project.get("sample_rate", 48000), project.get("duration_s")),
               "controls": {i: x["controls"] for i, x in insts.items()}, "lock": lock(project, pkg, insts)}
     if pinned and project.get("library") != result["lock"]:
         raise Invalid(f"{project.get('title')}: library pin differs from the package; review the change, then run lock")

@@ -42,6 +42,35 @@ class Copy:
 
 
 class Package(unittest.TestCase):
+    def test_lock_covers_transitive_interface(self):
+        for name in FILMS:
+            result = lib.compose(film(name))
+            self.assertIn("scene.interface", result["lock"]["components"])
+
+    def test_source_must_stay_local(self):
+        with Copy() as d:
+            f = d / "components/lake.surface/component.json"
+            m = lib.load_json(f)
+            m["sources"] = ["../boat.shape/boat.metal"]
+            f.write_text(json.dumps(m))
+            with self.assertRaisesRegex(lib.Invalid, "local Metal"):
+                lib.check_package(d)
+
+    def test_cycle_rejected(self):
+        pkg = lib.Package()
+        pkg.components["scene.interface"]["dependencies"] = [{"id": "lake.surface", "version":"0.1.0"}]
+        with self.assertRaisesRegex(lib.Invalid, "cycle"):
+            lib.ordered_components(pkg, ["lake.surface"])
+
+    def test_duplicate_presets_rejected(self):
+        with Copy() as d:
+            f = d / "presets.json"
+            data = lib.load_json(f)
+            data["presets"].append(data["presets"][0])
+            f.write_text(json.dumps(data))
+            with self.assertRaisesRegex(lib.Invalid, "duplicate preset"):
+                lib.Package(d)
+
     def test_package_and_fixtures_validate(self):
         pkg = lib.check_package()
         lib.check_fixtures(pkg)
@@ -154,15 +183,32 @@ class Composition(unittest.TestCase):
         p["cues"]["friend_enters"] = 9.0
         second = lib.compose(p, self.pkg)
         changed = {i for i in first["controls"] if first["controls"][i] != second["controls"][i]}
-        self.assertEqual(changed, {"friend_path", "strings", "piano_resolve"})
+        self.assertEqual(changed, {"friend_path", "strings", "piano_resolve", "flutter_1", "flutter_2", "held_chord"})
         self.assertEqual(round(first["controls"]["friend_path"]["enter_s"] * 24), 192)
         self.assertEqual(round(second["controls"]["friend_path"]["enter_s"] * 24), 216)
         strings = lambda r: next(e for e in r["sound"] if e["instance"] == "strings")["notes"][0]["start_sample"]
+        for x, y in zip(first["sound"], second["sound"]):
+            if x["instance"] not in changed:
+                self.assertEqual(x, y)
+                continue
+            for a,b in zip(x.get("notes", [x]), y.get("notes", [y])):
+                self.assertEqual(b["start_sample"] - a["start_sample"], 48000)
+                self.assertLessEqual(b.get("end_sample", b["start_sample"] + b.get("length_samples", 0)), 576000)
         self.assertEqual((strings(first), strings(second)), (384000, 432000))
         self.assertEqual(first["lock"], second["lock"])
         diff = [(x, y) for x, y in zip(first["metal"].splitlines(), second["metal"].splitlines()) if x != y]
         self.assertEqual(len(diff), 1)
         self.assertTrue(diff[0][0].startswith("constant FlightControls i_friend_path"))
+
+    def test_invalid_cue_times(self):
+        p = film("rain")
+        p["cues"]["sun_on_hull"] = 6
+        with self.assertRaisesRegex(lib.Invalid, "ramp_end"):
+            lib.compose(p, self.pkg)
+        p = film("wait")
+        p["cues"]["friend_enters"] = 10
+        with self.assertRaises(lib.Invalid):
+            lib.compose(p, self.pkg)
 
     def test_parameter_change_reaches_the_constant_and_not_the_library(self):
         p = film("rain")
