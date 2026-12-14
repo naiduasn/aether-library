@@ -529,7 +529,8 @@ def compose_metal(pkg, insts):
         body.append(f"    Pose pose_{s} = {sym(mot)}_motion(i_{mot}, t);")
     casters = [f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes]
     casters += [f"float4(pose_{g}.pos, {sym(g)}_bound(i_{g}))" for g in geometry]
-    body.append(f"    float4 casters[{max(1, len(casters))}] = {{{', '.join(casters) or 'float4(0, -1.e6, 0, 0)'}}};")
+    if surface:  # only the surface reads casters; a scene without one would leave them unused
+        body.append(f"    float4 casters[{max(1, len(casters))}] = {{{', '.join(casters) or 'float4(0, -1.e6, 0, 0)'}}};")
     target = visual[camera]["attach"].get("target")
     if target:
         mot = visual[target]["attach"]["motion"]
@@ -538,7 +539,8 @@ def compose_metal(pkg, insts):
     else:
         body.append("    Pose origin = scene_pose(float3(0, 0, 0), float3(0, 0, 1), 0.);")
         body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, origin, origin);")
-    body.append("    float depth = 1.e5;")
+    if surface or shapes or geometry or by_kind.get("atmosphere") or by_kind.get("emitter"):
+        body.append("    float depth = 1.e5;")
     if surface:
         body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(casters)}, depth);")
     else:

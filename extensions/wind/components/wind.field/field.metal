@@ -11,6 +11,9 @@
 // Hash: lowbias32 by Chris Wellons, skeeto/hash-prospector @ ddb158c3ca12e00baf0fb25b719bf29f236a3c1d,
 // README.md, released into the public domain (UNLICENSE). Everything else is original.
 // API and contract: extensions/wind/README.md.
+#ifdef __METAL_VERSION__
+#define WIND_CONSTANT thread const
+#endif
 
 // Address space of the controls reference. The host may define `thread` or `device` instead.
 #ifndef WIND_CONSTANT
@@ -89,13 +92,31 @@ inline float wind_gust_arrival(WIND_CONSTANT WindControls& c, int i, float3 p) {
 
 // 0 before the front, smooth rise to 1 over rise_s, exponential decay after. Times the
 // across-wind band when lateral_width_m > 0.
-inline float wind_gust_envelope(WIND_CONSTANT WindControls& c, int i, float3 p, float t) {
+inline float wind_rise_area(float x) {
+    return x*x*x*(1.f-.5f*x);
+}
+inline float wind_gust_sample(WIND_CONSTANT WindControls& c, int i, float3 p, float t, float width) {
     float tau = t - wind_gust_arrival(c, i, p);
-    if (!(tau > 0.f) || !(c.gusts[i].peak_mps > 0.f))
+    if (!(tau + .5f*width > 0.f) || !(c.gusts[i].peak_mps > 0.f))
         return 0.f;
     float rise = max(c.gusts[i].rise_s, 1.e-3f);
     float e;
-    if (tau < rise) {
+    float decay = max(c.gusts[i].decay_s, 1.e-3f);
+    // Integrate narrow gusts over the tap instead of sampling a spike at its centre.
+    if (width > min(rise, decay)) {
+        float lo = tau - .5f*width, hi = tau + .5f*width;
+        float a = clamp(lo/rise, 0.f, 1.f), b = clamp(hi/rise, 0.f, 1.f);
+        float area = rise * (wind_rise_area(b) - wind_rise_area(a));
+        float start = max(lo, rise);
+        if (hi > start) {
+            float span = (hi-start)/decay;
+            float mass = span < .001f ? span*(1.f-.5f*span) : 1.f-exp(-span);
+            area += decay * exp(-(start-rise)/decay) * mass;
+        }
+        e = clamp(area/width, 0.f, 1.f);
+    } else if (tau <= 0.f) {
+        return 0.f;
+    } else if (tau < rise) {
         float x = tau / rise;
         e = x * x * (3.f - 2.f * x);
     } else {
@@ -110,6 +131,10 @@ inline float wind_gust_envelope(WIND_CONSTANT WindControls& c, int i, float3 p, 
     return e;
 }
 
+inline float wind_gust_envelope(WIND_CONSTANT WindControls& c, int i, float3 p, float t) {
+    return wind_gust_sample(c, i, p, t, 0.f);
+}
+
 // Power-law profile, height clamped to [5 cm, 1 km] above origin.y, factor clamped to 2.
 inline float wind_shear(WIND_CONSTANT WindControls& c, float3 p) {
     float a = clamp(c.shear_exponent, 0.f, .6f);
@@ -120,12 +145,12 @@ inline float wind_shear(WIND_CONSTANT WindControls& c, float3 p) {
 }
 
 // Velocity in m/s at world position p (metres) and absolute time t (seconds).
-inline float3 wind_velocity(WIND_CONSTANT WindControls& c, float3 p, float t) {
+inline float3 wind_sample(WIND_CONSTANT WindControls& c, float3 p, float t, float width) {
     float3 d = wind_direction(c);
     float steady = max(c.speed_mps, 0.f);
     float along = steady;
     for (int i = 0; i < WIND_MAX_GUSTS; i++)
-        along += c.gusts[i].peak_mps * wind_gust_envelope(c, i, p, t);
+        along += c.gusts[i].peak_mps * wind_gust_sample(c, i, p, t, width);
     float3 v = d * along;
     float turb = clamp(c.turbulence, 0.f, 1.f);
     if (turb > 0.f && along > 0.f) {
@@ -139,6 +164,10 @@ inline float3 wind_velocity(WIND_CONSTANT WindControls& c, float3 p, float t) {
     return v * wind_shear(c, p);
 }
 
+inline float3 wind_velocity(WIND_CONSTANT WindControls& c, float3 p, float t) {
+    return wind_sample(c, p, t, 0.f);
+}
+
 // Stateless first-order lag: the wind convolved with exp(-s/lag_s)/lag_s over the last
 // 5 lag_s (16 taps, weights normalised so steady wind passes unchanged). lag_s <= 0 is direct.
 inline float3 wind_lagged(WIND_CONSTANT WindControls& c, float3 p, float t, float lag_s) {
@@ -150,7 +179,7 @@ inline float3 wind_lagged(WIND_CONSTANT WindControls& c, float3 p, float t, floa
     for (int k = 0; k < WIND_LAG_TAPS; k++) {
         float s = (float(k) + .5f) * h;
         float w = exp(-s / lag_s);
-        acc += w * wind_velocity(c, p, t - s);
+        acc += w * wind_sample(c, p, t - s, h);
         sum += w;
     }
     return acc / sum;

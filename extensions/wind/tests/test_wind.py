@@ -183,6 +183,12 @@ class Field(unittest.TestCase):
 
 
 class Consumers(unittest.TestCase):
+    def test_short_gust_is_integrated_across_lag_taps(self):
+        gust = dict(ONE_GUST[0], arrival_s=0, peak_mps=30, rise_s=.001, decay_s=.001)
+        f = field(controls={**CALM, "speed_mps": 0}, gusts=[gust])
+        for row in wind.probe(f, [("l", 0, 0, 0, t, 1.) for t in (.15625, .15725)]):
+            self.assertAlmostEqual(row[0], .039, delta=.002)
+
     def test_lag_passes_steady_and_zero_lag_is_direct(self):
         f = field(controls={**CALM, "speed_mps": 2.5})
         self.assertAlmostEqual(wind.probe(f, [("l", 0, 0, 0, 10, 1.5)])[0][0], 2.5, places=5)

@@ -121,10 +121,20 @@ class Loader(unittest.TestCase):
                "int main() {\n    WindFieldControls c;\n    " + "\n    ".join(fills) + "\n" + calls + "}\n")
         with tempfile.TemporaryDirectory() as d:
             Path(d, "view.cpp").write_text(cpp)
-            subprocess.run(["clang++", "-std=c++17", "-O1", "-Wall", "-Werror", "view.cpp", "-o", "view"], cwd=d, check=True)
+            subprocess.run(["clang++", "-std=c++17", "-O3", "-Wall", "-Werror", "view.cpp", "-o", "view"], cwd=d, check=True)
             got = [[float(x) for x in row.split()] for row in subprocess.run(
                 ["./view"], cwd=d, capture_output=True, text=True, check=True).stdout.splitlines()]
         self.assertEqual(got, wind.probe(packed, [("v", *q) for q in queries]))
+
+    def test_complete_scenes_compile(self):
+        if not os.environ.get("AETHER_ROOT"):
+            self.skipTest("set AETHER_ROOT to compile complete scenes")
+        base = Path(os.environ["AETHER_ROOT"], "engine/base.metal").read_text()
+        for path in EXAMPLES:
+            metal = self.lib.compose(json.loads(path.read_text()), self.pkg)["metal"]
+            subprocess.run(["xcrun", "-sdk", "macosx", "metal", "-std=metal3.0", "-Werror",
+                            "-Wno-unused-const-variable", "-x", "metal", "-c", "-", "-o", "/dev/null"],
+                           input=base+"\n"+metal, text=True, check=True)
 
     def test_composed_wind_compiles_as_metal(self):
         if subprocess.run(["xcrun", "-sdk", "macosx", "metal", "-v"], capture_output=True).returncode:

@@ -201,7 +201,7 @@ def field_source():
     src = (EXT / "wind.metal").read_text()
     if STDLIB_GUARD not in src:
         raise Invalid("wind.metal lost its metal_stdlib guard; update STDLIB_GUARD")
-    return src.replace(STDLIB_GUARD, "")
+    return src.replace(STDLIB_GUARD, "#ifdef __METAL_VERSION__\n#define WIND_CONSTANT thread const\n#endif\n")
 
 
 def loader_controls(m):

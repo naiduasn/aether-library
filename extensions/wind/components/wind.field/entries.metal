@@ -1,14 +1,13 @@
-// Loader entry for wind.field. The composer emits WindFieldControls from component.json: the wind
-// controls, then gust0..gust3 fields, in wind.py pack order. That is the same memory as WindControls,
-// so the public API (wind_velocity, wind_lagged, wind_gust_arrival, wind_gust_envelope,
-// wind_speed_bound) runs on a composed instance through this view: wind_velocity(wind_field_view(i_wind), p, t).
-static_assert(sizeof(WindFieldControls) == sizeof(WindControls), "wind.field: flat controls must match WindControls");
-static_assert(__builtin_offsetof(WindFieldControls, gust0_arrival_s) == __builtin_offsetof(WindControls, gusts),
-              "wind.field: gust slots must start where WindControls.gusts does");
-static_assert(__builtin_offsetof(WindFieldControls, gust3_lateral_width_m) ==
-                  __builtin_offsetof(WindControls, gusts) + (4 * 7 - 1) * sizeof(float),
-              "wind.field: gust slots must be 4 x 7 floats");
-
-inline WIND_CONSTANT WindControls& wind_field_view(WIND_CONSTANT WindFieldControls& c) {
-    return *reinterpret_cast<WIND_CONSTANT WindControls*>(&c);
+// Materialize the public control value without aliasing unrelated structs.
+#ifdef __METAL_VERSION__
+inline WindControls wind_field_view(constant WindFieldControls& c) {
+#else
+inline WindControls wind_field_view(const WindFieldControls& c) {
+#endif
+    return WindControls{c.heading_deg, c.speed_mps, c.origin, c.ref_height_m, c.shear_exponent, c.turbulence, c.turbulence_scale_m, c.vertical_ratio, c.seed, {
+        WindGust{c.gust0_arrival_s, c.gust0_peak_mps, c.gust0_front_speed_mps, c.gust0_rise_s, c.gust0_decay_s, c.gust0_lateral_offset_m, c.gust0_lateral_width_m},
+        WindGust{c.gust1_arrival_s, c.gust1_peak_mps, c.gust1_front_speed_mps, c.gust1_rise_s, c.gust1_decay_s, c.gust1_lateral_offset_m, c.gust1_lateral_width_m},
+        WindGust{c.gust2_arrival_s, c.gust2_peak_mps, c.gust2_front_speed_mps, c.gust2_rise_s, c.gust2_decay_s, c.gust2_lateral_offset_m, c.gust2_lateral_width_m},
+        WindGust{c.gust3_arrival_s, c.gust3_peak_mps, c.gust3_front_speed_mps, c.gust3_rise_s, c.gust3_decay_s, c.gust3_lateral_offset_m, c.gust3_lateral_width_m}
+    }};
 }

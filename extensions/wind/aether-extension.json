@@ -20,7 +20,7 @@
  "kinds": {
   "wind": {
    "entries": ["view"],
-   "signature": "constant WindControls& <symbol>_view(constant C& c); then wind_velocity(view, float3 p, float t), wind_lagged(view, p, t, lag_s), wind_gust_arrival(view, i, p), wind_gust_envelope(view, i, p, t), wind_speed_bound(view), world metres, absolute film seconds, m/s",
+   "signature": "WindControls <symbol>_view(constant C& c); then wind_velocity(view, float3 p, float t), wind_lagged(view, p, t, lag_s), wind_gust_arrival(view, i, p), wind_gust_envelope(view, i, p, t), wind_speed_bound(view), world metres, absolute film seconds, m/s",
    "description": "A scene's wind field. The composer emits its source and instance constant; consumers attach a wind slot and sample it. It draws nothing."
   }
  },
