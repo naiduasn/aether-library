@@ -1,0 +1,161 @@
+{
+ "format": "aether.component/0.1",
+ "id": "skyfill.illumination",
+ "version": "0.1.0",
+ "kind": "illumination",
+ "symbol": "skyfill",
+ "summary": "Time-varying sky fill, bounded local light and moving reflections.",
+ "provides": [
+  "lake-illumination"
+ ],
+ "attach": {},
+ "dependencies": [
+  {
+   "id": "lake.surface",
+   "version": "0.1.0"
+  }
+ ],
+ "sources": [
+  "skyfill.metal",
+  "lake.metal"
+ ],
+ "engine_helpers": [
+  "sat",
+  "sq",
+  "noise",
+  "fb",
+  "ss",
+  "PI",
+  "TAU"
+ ],
+ "controls": [
+  {
+   "name": "quality",
+   "type": "int",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "unit": "stage",
+   "description": "0 for fast preview, 1 for one reflected ray and local visibility."
+  },
+  {
+   "name": "ramp_start_s",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 86400,
+   "unit": "s",
+   "description": "Start of absolute-time sky tint transition."
+  },
+  {
+   "name": "ramp_end_s",
+   "type": "float",
+   "default": 8,
+   "min": 0,
+   "max": 86400,
+   "unit": "s",
+   "description": "End of absolute-time sky tint transition."
+  },
+  {
+   "name": "sky_from",
+   "type": "float3",
+   "default": [
+    1,
+    1,
+    1
+   ],
+   "min": 0,
+   "max": 3,
+   "unit": "ratio",
+   "description": "Initial RGB multiplier on zenith and horizon, also used as relative paper tint."
+  },
+  {
+   "name": "sky_to",
+   "type": "float3",
+   "default": [
+    1,
+    1,
+    1
+   ],
+   "min": 0,
+   "max": 3,
+   "unit": "ratio",
+   "description": "Final RGB multiplier on zenith and horizon, also used as relative paper tint."
+  },
+  {
+   "name": "environment",
+   "type": "float",
+   "default": 0.35,
+   "min": 0,
+   "max": 1,
+   "unit": "ratio",
+   "description": "Blend water toward the incident sky and paper toward the relative tint clamped to [0, 2]. White preserves the paper palette."
+  },
+  {
+   "name": "reflection",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "unit": "ratio",
+   "description": "Strength of reflected subjects and fireflies."
+  },
+  {
+   "name": "contact",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 1,
+   "unit": "ratio",
+   "description": "Contact shadow strength relative to lake shadow."
+  },
+  {
+   "name": "local_gain",
+   "type": "float",
+   "default": 1,
+   "min": 0,
+   "max": 8,
+   "unit": "ratio",
+   "description": "Incident firefly illumination multiplier. Zero keeps only visible sources and reflections."
+  },
+  {
+   "name": "limit",
+   "type": "float",
+   "default": 8,
+   "min": 0.01,
+   "max": 64,
+   "unit": "radiance",
+   "description": "Per-channel cap on summed local irradiance and reflected glow before material response and Fresnel, respectively."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   },
+   {
+    "id": "fill",
+    "component": "skyfill.illumination@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": "Pending matched M2 measurement after merge.",
+ "provenance": {
+  "origin": "native",
+  "history": "Built on the pinned starter lake and paper and existing emitter and hit contracts."
+ },
+ "license": {
+  "status": "unselected"
+ },
+ "digest": "sha256:5fc7d5cc0be58e0edca3afe4eaaff01e0f7fd9b48746ced849d53ae4ed71123b"
+}
