@@ -1,0 +1,121 @@
+{
+ "format": "aether.project/0.1",
+ "duration_s": 10,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "title": "Escort Light",
+ "extensions": [
+  "aether.interface@0.1.0"
+ ],
+ "cues": {
+  "light_joins": 4.0
+ },
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.dawn-glow",
+   "controls": {
+    "day_from": 0.05,
+    "day_to": 0.2
+   }
+  },
+  {
+   "id": "lake",
+   "component": "lake.surface@0.1.0",
+   "preset": "lake.windward"
+  },
+  {
+   "id": "mist",
+   "component": "mist.atmosphere@0.1.0",
+   "preset": "mist.low-lake"
+  },
+  {
+   "id": "paper",
+   "component": "paper.material@0.1.0",
+   "preset": "paper.windward-cream"
+  },
+  {
+   "id": "glider_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.lead-lonely"
+  },
+  {
+   "id": "glider",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.windward",
+   "attach": {
+    "material": "paper",
+    "motion": "glider_path"
+   }
+  },
+  {
+   "id": "light_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.friend-return",
+   "controls": {
+    "enter_s": {
+     "cue": "light_joins"
+    },
+    "join_offset": [
+     0.6,
+     0.5,
+     0.9
+    ]
+   }
+  },
+  {
+   "id": "lamp",
+   "component": "glow.shading@0.1.0",
+   "preset": "glow.warm-lamp"
+  },
+  {
+   "id": "lantern",
+   "component": "ellipsoid.geometry@0.1.0",
+   "preset": "ellipsoid.lantern",
+   "attach": {
+    "material": "lamp",
+    "motion": "light_path"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "preset": "camera.low-track",
+   "attach": {
+    "target": "glider"
+   }
+  },
+  {
+   "id": "wind",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.lake-wind"
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
+   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:6b5d577c10f8d50abd329d7e1da1b0bc584a071a4d42e16bc8a4c07319214938",
+   "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
+   "glider.shape": "glider.shape@0.1.0 sha256:d99a967e106cf04ed25382c0008b241283de5968e93ce23af3e429d982b2f56a",
+   "glow.shading": "glow.shading@0.1.0 sha256:16ce636d42b670fceecd278af00292e66980d87ca393c866ef4edd1907da77ab",
+   "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
+   "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
+   "paper.material": "paper.material@0.1.0 sha256:74736181eb2d86a21a25570cfc64554eacd747aca9bb4b19a3885257b3afb1db",
+   "sound.foley": "sound.foley@0.1.0 sha256:1c4850fe42b3b287fde885c04d4d2108c2cfeb53291a9b7d735ff4e7245e09fe",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
+  },
+  "extensions": {
+   "aether.interface": "aether.interface@0.1.0 sha256:c60ffe0fc127e6d26ca8ee8b139bf68f5d4c4bf5db5ca2dc230284cc9a7b7a69"
+  }
+ }
+}

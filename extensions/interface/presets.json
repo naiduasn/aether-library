@@ -1,0 +1,54 @@
+{
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "ellipsoid.seed-pod",
+   "component": "ellipsoid.geometry",
+   "version": "0.1.0",
+   "summary": "A 3 cm long seed body with five ribs, long axis along its heading.",
+   "controls": {"radii_m": [0.006, 0.005, 0.015], "ribs": 5}
+  },
+  {
+   "id": "ellipsoid.lantern",
+   "component": "ellipsoid.geometry",
+   "version": "0.1.0",
+   "summary": "A 24 cm paper-lantern-sized body with eight ribs and a slow breath.",
+   "controls": {"radii_m": [0.11, 0.12, 0.11], "ribs": 8, "swell": 0.03, "swell_hz": 0.25}
+  },
+  {
+   "id": "ellipsoid.glow-mote",
+   "component": "ellipsoid.geometry",
+   "version": "0.1.0",
+   "summary": "A 1.6 cm luminous mote with a quick pulse.",
+   "controls": {"radii_m": [0.006, 0.006, 0.008], "swell": 0.08, "swell_hz": 1.2}
+  },
+  {
+   "id": "matte.dry-husk",
+   "component": "matte.shading",
+   "version": "0.1.0",
+   "summary": "Pale dry husk with visible rib seams.",
+   "controls": {"albedo": [0.62, 0.55, 0.4], "wrap": 0.45, "edge_dark": 0.5, "edge_width_m": 0.0008}
+  },
+  {
+   "id": "matte.river-stone",
+   "component": "matte.shading",
+   "version": "0.1.0",
+   "summary": "Dark wet stone: low albedo, tight light, cool rim.",
+   "controls": {"albedo": [0.09, 0.1, 0.1], "wrap": 0.05, "rim": [0.12, 0.14, 0.16]}
+  },
+  {
+   "id": "glow.warm-lamp",
+   "component": "glow.shading",
+   "version": "0.1.0",
+   "summary": "Steady warm lamp; ribs slightly uneven.",
+   "controls": {"emission": [1.0, 0.62, 0.22], "intensity": 4.0, "density_per_m": 9.0, "part_variation": 0.15, "seed": 7}
+  },
+  {
+   "id": "glow.answering-light",
+   "component": "glow.shading",
+   "version": "0.1.0",
+   "summary": "Small yellow-green light that breathes at 0.8 Hz.",
+   "controls": {"emission": [0.75, 1.0, 0.28], "intensity": 30.0, "density_per_m": 120.0, "flicker": 0.85, "flicker_hz": 0.8, "seed": 3}
+  }
+ ]
+}
