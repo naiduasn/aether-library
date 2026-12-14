@@ -1,0 +1,164 @@
+{
+ "format": "aether.component/0.1",
+ "id": "ellipsoid.geometry",
+ "version": "0.1.0",
+ "kind": "geometry",
+ "summary": "Analytic ellipsoid in metres with optional ribs as stable parts and a timed swell: a seed, a glowing body, a pebble or a lantern.",
+ "symbol": "ellipsoid",
+ "sources": [
+  "ellipsoid.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "hit.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "TAU"
+ ],
+ "provides": [
+  "closed-solid",
+  "ribbed"
+ ],
+ "hit_attributes": [
+  "t",
+  "p",
+  "n",
+  "tangent",
+  "uv",
+  "part",
+  "facing",
+  "thickness",
+  "edge"
+ ],
+ "attach": {
+  "material": {
+   "kind": "shading"
+  },
+  "motion": {
+   "kind": "motion"
+  }
+ },
+ "controls": [
+  {
+   "name": "radii_m",
+   "type": "float3",
+   "default": [
+    0.3,
+    0.2,
+    0.45
+   ],
+   "min": 0.001,
+   "max": 50,
+   "unit": "m",
+   "description": "Semi-axes along right, up and forward."
+  },
+  {
+   "name": "offset_m",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -50,
+   "max": 50,
+   "unit": "m",
+   "description": "Centre in the subject frame, from the motion's position."
+  },
+  {
+   "name": "ribs",
+   "type": "int",
+   "default": 1,
+   "min": 1,
+   "max": 64,
+   "unit": "count",
+   "description": "Parts around the forward axis; part ids 0 to ribs - 1, one part when 1."
+  },
+  {
+   "name": "swell",
+   "type": "float",
+   "default": 0.0,
+   "min": -0.5,
+   "max": 0.5,
+   "unit": "1",
+   "description": "Fractional radius change at the peak of the swell."
+  },
+  {
+   "name": "swell_hz",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "Hz",
+   "description": "Swell frequency in film time."
+  },
+  {
+   "name": "swell_phase_rad",
+   "type": "float",
+   "default": 0.0,
+   "min": -6.2832,
+   "max": 6.2832,
+   "unit": "rad",
+   "description": "Swell phase at t = 0 s."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "path",
+    "component": "flight.motion@0.1.0"
+   },
+   {
+    "id": "look",
+    "component": "matte.shading@0.1.0"
+   },
+   {
+    "id": "body",
+    "component": "ellipsoid.geometry@0.1.0",
+    "attach": {
+     "material": "look",
+     "motion": "path"
+    },
+    "controls": {
+     "ribs": 6
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "body"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.5 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.5A. Standard ray-ellipsoid quadratic in unit-sphere space; uv, ribs and edge distance are new.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.5A."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:5226876b65f34fade771e07fded8af6e34def7a291c6c1a925c036ede1298dd0"
+}
