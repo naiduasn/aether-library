@@ -1,19 +1,46 @@
 # Landscapes 0.1.0
 
-Opt-in local field queries for a Y-up world in metres. No scene entry point,
-camera, light selection, clock, grade, material or geometry registration.
-The host owns linear radiance. Nothing here changes the starter package.
+Use the shared extension loader from #9. The [manifest](aether-extension.json)
+pins the starter package. No other extension is required. Both
+[Meadow Valley](examples/meadow-valley.json) and [Cloud Ridge](examples/cloud-ridge.json)
+are locked, silent projects with a fixed camera, changing sunlight and moving clouds.
 
 ## Composition
 
-[extension.json](extension.json) is a local description for this workstream.
-Read its pinned Aether prelude once in order, emit `LandscapeControls` in
-listed field order using the starter composer's scalar convention, concatenate
-the three sources in order, then emit named constant instances. Resolve defaults,
-then [preset](presets.json), then validated overrides. Reject unknown names,
-nonfinite values and values outside the inclusive ranges. The test harness uses
-the existing starter validators and literal writer. It does not install a loader.
-The prelude files remain in Aether. No example scene is a runtime dependency.
+Add `"extensions": ["aether.landscapes@0.1.0"]` to a project with a light and
+camera. Copy either example’s valley and sky instances, or use each independently.
+
+* [landscape.surface](components/landscape.surface/component.json) occupies the
+  single surface slot. Height is the higher of soil and channel water. The
+  surface traces from above, shades grass, rock and sky-reflecting water and
+  visits up to 96 cells for opaque ellipsoid crowns. The closest hit sets
+  scene depth. A miss keeps the sky. Set `occupancy` to zero to remove trees.
+  The 144-step terrain march can miss narrow peaks or distant grazing hits.
+  Trees can disappear beyond the traversal budget. No trunks, cast shadows,
+  subject reflections or water disturbance attachments.
+* [weather.atmosphere](components/weather.atmosphere/component.json) integrates
+  twelve samples of the visible cloud interval up to opaque depth or 30 km.
+  Set `coverage` to zero to bypass it. Horizontal `wind_mps` uses absolute
+  film time. This layer can also run with a starter surface or sky alone.
+
+The [presets](presets.json) pair `landscape.meadow-valley` with
+`weather.meadow-valley` and `landscape.cloud-ridge` with `weather.cloud-ridge`.
+They have independent seeds. Examples adjust the terrain and cloud controls
+for the camera. In particular, Cloud Ridge lowers the water datum from 120 m
+to zero. Keep the camera above ground when changing it.
+
+## Standalone Metal API
+
+The original [terrain](terrain.metal), [forest](forest.metal) and
+[clouds](clouds.metal) files retain their paths and signatures. For standalone
+hosts, use the [pinned engine prelude and source order](public-api.json).
+The original `LandscapeControls` aggregate consists of the surface controls
+in order followed by `base_m`, `thickness_m`, `scale_m` and `coverage`.
+[check.py](check.py) builds this aggregate with the shared resolver and
+checks the component-local copies against the public queries. The composer
+provides only base.metal, so its surface supplies its own bounded trace and
+its weather functions use a separate controls struct and prefix. Do not
+concatenate the standalone API into an already composed scene.
 
 All query inputs must be finite. Use a local origin, unit rays, nonnegative
 footprints and limits in metres, a nonnegative ray cone and a positive trace
@@ -48,7 +75,7 @@ budget. The host bounds positions and travel to preserve float precision.
   an external unit sun direction. Y zero is the planetary datum. Use this only
   on above-datum segments and avoid applying clear air twice.
 
-## Reuse and integration gates
+## Standalone examples
 
 [examples.metal](examples.metal) is compiled after both presets by the harness.
 
@@ -61,17 +88,11 @@ budget. The host bounds positions and travel to preserve float precision.
    without touching the cloud base at Y 300 m. A longer ray can cross the
    185 m layer. The midpoint illustrates a query, not a volume integral.
 
-Shared extension discovery, mapping candidates to A's geometry/material
-contract and connecting B's wind are deferred to integration. The local return
-types carry only field data. No sibling checkout, wind implementation or
-global hit type is required. Check unit conventions, source deduplication and
-preset resolution when binding the shared loader.
-
 ## Provenance
 
 Native Aether extractions from naiduasn/Aether at
 `51162642fb0d347fa88fe9c2f3f57a9d2db9fc66`. File hashes and helper names are
-in the manifest. World (`examples/world/river.metal`, lines 1–33 and 68–104)
+in the component manifests and public-api.json. World (`examples/world/river.metal`, lines 1–33 and 68–104)
 supplies the channel, filtered slopes and cell placement approach. Replaced
 the expanding river and stones with a bounded bed and shelf, and the rotated
 camera traversals with direct seeded candidates. Atmosphere
@@ -88,8 +109,11 @@ python3 extensions/landscapes/check.py --offline "$AETHER_ROOT"
 python3 tools/aetherlib.py check
 ```
 
-The serial CPU test compiles the actual queries with Clang vectors and bounded
-synthetic noise. Engine trace, normals and air are compile-only. The optional
-offline check verifies all five source hashes and compiles Metal to temporary
-AIR with Xcode. No GPU execution. Engine numerical parity, visual acceptance,
-motion, aliasing and cost remain unmeasured.
+Run these commands in a tree with the #9 loader. Before merge, copy this
+directory into a temporary copy of #9. The serial CPU checks use Clang
+vectors, synthetic noise and a stub sky. They test the standalone queries,
+source parity, controls, soil and water depth, tree intersections and cloud
+clipping, including sparse probes inside both example camera views. The
+offline check verifies five source hashes and compiles the public API and
+both composed scenes to temporary AIR. No GPU execution. Actual visual
+quality, engine numerical parity, motion, aliasing and cost remain unverified.

@@ -1,0 +1,75 @@
+{
+ "format": "aether.project/0.1",
+ "title": "Cloud Ridge",
+ "duration_s": 8,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "extensions": [
+  "aether.landscapes@0.1.0"
+ ],
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.clearing"
+  },
+  {
+   "id": "valley",
+   "component": "landscape.surface@0.1.0",
+   "preset": "landscape.cloud-ridge",
+   "controls": {
+    "water_m": 0,
+    "run_m": 160,
+    "relief_m": 135
+   }
+  },
+  {
+   "id": "sky",
+   "component": "weather.atmosphere@0.1.0",
+   "preset": "weather.cloud-ridge",
+   "controls": {
+    "wind_mps": [
+     -12,
+     0,
+     4
+    ]
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "controls": {
+    "distance_m": 85,
+    "height_m": 32,
+    "look_offset": [
+     0,
+     22,
+     0
+    ],
+    "yaw_rad": 0.13,
+    "focal": 0.86,
+    "frame_y": 0,
+    "sway_rad": 0
+   }
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "landscape.surface": "landscape.surface@0.1.0 sha256:83b0057d7361bed55afcc6b53427bdc3833c7b286332af09592d2bfbf221a9e4",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550",
+   "weather.atmosphere": "weather.atmosphere@0.1.0 sha256:3ac61c0a4bee9db638549513901c0fe34256fd5364c5aaff4b999d41aaad5dd0"
+  },
+  "extensions": {
+   "aether.landscapes": "aether.landscapes@0.1.0 sha256:5ea06e7451547dfac020c90f2c27a790f4939a93f94e5146bae39f52cd2b2cb2"
+  }
+ }
+}

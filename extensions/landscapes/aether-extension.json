@@ -1,0 +1,24 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.landscapes",
+ "version": "0.1.0",
+ "summary": "Local valley heightfield, cell-indexed forest candidates and clipped weather layer",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": []
+ },
+ "components": [
+  "landscape.surface",
+  "weather.atmosphere"
+ ],
+ "presets": "presets.json",
+ "kinds": {},
+ "license": {
+  "status": "unselected",
+  "notices": []
+ }
+}

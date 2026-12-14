@@ -31,6 +31,7 @@ Air integrateAir(float3, float3, float, float3) { std::abort(); }
 
 // INSERT SOURCE
 
+// PUBLIC TESTS
 void terrain_and_trees(LandscapeControls c) {
     LandscapeField f{c};
     int count = 0;

@@ -1,7 +1,60 @@
 {
-  "component": "landscape.world@0.1.0",
-  "presets": {
-    "meadow_valley": {"seed":37,"meadow_m":32,"bend_m":3,"relief_m":48,"occupancy":0.55,"coverage":0.36},
-    "cloud_ridge": {"seed":218,"water_m":120,"depth_m":4,"channel_m":7,"bend_m":12,"meadow_m":8,"run_m":460,"relief_m":580,"spacing_m":6,"tree_m":17,"treeline_m":260,"base_m":300,"thickness_m":185,"scale_m":480,"coverage":0.72}
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "landscape.meadow-valley",
+   "component": "landscape.surface",
+   "version": "0.1.0",
+   "summary": "Open meadow and low wooded slopes.",
+   "controls": {
+    "seed": 37,
+    "bend_m": 3,
+    "meadow_m": 32,
+    "relief_m": 48,
+    "occupancy": 0.55
+   }
+  },
+  {
+   "id": "landscape.cloud-ridge",
+   "component": "landscape.surface",
+   "version": "0.1.0",
+   "summary": "High banks around a broad channel at 120 m.",
+   "controls": {
+    "seed": 218,
+    "water_m": 120,
+    "depth_m": 4,
+    "channel_m": 7,
+    "bend_m": 12,
+    "meadow_m": 8,
+    "run_m": 460,
+    "relief_m": 580,
+    "spacing_m": 6,
+    "tree_m": 17,
+    "treeline_m": 260
+   }
+  },
+  {
+   "id": "weather.meadow-valley",
+   "component": "weather.atmosphere",
+   "version": "0.1.0",
+   "summary": "Scattered low clouds.",
+   "controls": {
+    "seed": 37,
+    "coverage": 0.36
+   }
+  },
+  {
+   "id": "weather.cloud-ridge",
+   "component": "weather.atmosphere",
+   "version": "0.1.0",
+   "summary": "Deep overcast above the ridge.",
+   "controls": {
+    "seed": 218,
+    "base_m": 300,
+    "thickness_m": 185,
+    "scale_m": 480,
+    "coverage": 0.72
+   }
   }
+ ]
 }
