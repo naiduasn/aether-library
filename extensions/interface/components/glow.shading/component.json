@@ -1,0 +1,179 @@
+{
+ "format": "aether.component/0.1",
+ "id": "glow.shading",
+ "version": "0.1.0",
+ "kind": "shading",
+ "summary": "Self-lit shading for closed hits: a dim lit shell plus emission by path length, face-on core, seeded per-part variation and flicker in film time.",
+ "symbol": "glow",
+ "sources": [
+  "glow.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "hit.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "sat",
+  "hash",
+  "TAU"
+ ],
+ "provides": [
+  "emissive"
+ ],
+ "requires_hit": [
+  "n",
+  "part",
+  "thickness"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "emission",
+   "type": "float3",
+   "default": [
+    1.0,
+    0.78,
+    0.32
+   ],
+   "min": 0,
+   "max": 1,
+   "unit": "linear-rgb",
+   "description": "Emission colour."
+  },
+  {
+   "name": "intensity",
+   "type": "float",
+   "default": 6.0,
+   "min": 0,
+   "max": 200,
+   "unit": "1",
+   "description": "Emission multiplier on the linear colour."
+  },
+  {
+   "name": "density_per_m",
+   "type": "float",
+   "default": 12.0,
+   "min": 0,
+   "max": 1000,
+   "unit": "1/m",
+   "description": "Glow per metre of path through the body; higher saturates sooner."
+  },
+  {
+   "name": "core_power",
+   "type": "float",
+   "default": 0.6,
+   "min": 0,
+   "max": 8,
+   "unit": "1",
+   "description": "Face-on concentration; 0 is flat."
+  },
+  {
+   "name": "shell",
+   "type": "float3",
+   "default": [
+    0.04,
+    0.04,
+    0.03
+   ],
+   "min": 0,
+   "max": 1,
+   "unit": "linear-rgb",
+   "description": "Unlit body reflectance under sky and sun."
+  },
+  {
+   "name": "part_variation",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Seeded brightness spread between parts."
+  },
+  {
+   "name": "flicker",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Depth of the flicker; 0 is steady."
+  },
+  {
+   "name": "flicker_hz",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "Hz",
+   "description": "Flicker frequency in film time."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 1,
+   "min": 0,
+   "max": 65535,
+   "unit": "id",
+   "description": "Stable seed for part variation and flicker phase."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "path",
+    "component": "flight.motion@0.1.0"
+   },
+   {
+    "id": "look",
+    "component": "glow.shading@0.1.0"
+   },
+   {
+    "id": "body",
+    "component": "ellipsoid.geometry@0.1.0",
+    "attach": {
+     "material": "look",
+     "motion": "path"
+    },
+    "controls": {
+     "ribs": 4
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "body"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.5 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.5A. Beer-Lambert style path term and seeded variation use base.metal hash; no outside code.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.5A."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:16ce636d42b670fceecd278af00292e66980d87ca393c866ef4edd1907da77ab"
+}

@@ -1,0 +1,47 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.interface",
+ "version": "0.1.0",
+ "summary": "Opt-in geometry and shading contract hit/0.1: non-paper subjects that report stable hit attributes and depth in metres, and shading that can be swapped without touching the geometry.",
+ "status": "release candidate, unreleased",
+ "contract": "hit/0.1",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": []
+ },
+ "components": [
+  "hit.interface",
+  "ellipsoid.geometry",
+  "matte.shading",
+  "glow.shading"
+ ],
+ "presets": "presets.json",
+ "excluded": ["examples/", "tests/", "README.md"],
+ "kinds": {
+  "geometry": {
+   "entries": ["hit", "bound"],
+   "required_attach": ["material", "motion"],
+   "satisfies": ["shape"],
+   "hit_attributes": ["t", "p", "n", "tangent", "uv", "part", "facing", "thickness", "edge"],
+   "signature": "SurfaceHit <symbol>_hit(constant C& c, float3 o, float3 d, float t), in the subject frame in metres with a unit d; float <symbol>_bound(constant C& c), bounding radius in metres about the subject origin",
+   "description": "A subject that is not folded paper. Fills the hit_attributes it lists; the rest keep hit_miss() values. May stand where a slot asks for a shape and no capability, such as a camera target."
+  },
+  "shading": {
+   "entries": ["shade"],
+   "hit_from": "geometry",
+   "signature": "float3 <symbol>_shade(constant C& c, SurfaceHit h, float3 d, SceneLight L, float t), all in the world frame, linear radiance",
+   "description": "Appearance for any geometry that fills the hit attributes listed in requires_hit."
+  }
+ },
+ "acceptance": {
+  "structural": "python tools/aetherlib.py check and python -m unittest discover -s extensions/interface/tests",
+  "cpu_and_metal_compile": "extensions/interface/tests/run.zsh: CPU checks of the exact sources, then an offline Metal front-end compile with AETHER_ROOT set; no GPU",
+  "render": "pending: coordinator's sequential verification after all L0.5 PRs merge",
+  "preview_cost": "pending"
+ },
+ "license": {"status": "unselected", "notes": "Native code only. No outside code is included."}
+}

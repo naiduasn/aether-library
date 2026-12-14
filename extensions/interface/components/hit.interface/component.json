@@ -1,0 +1,47 @@
+{
+ "format": "aether.component/0.1",
+ "id": "hit.interface",
+ "version": "0.1.0",
+ "kind": "interface",
+ "summary": "Hit contract hit/0.1: SurfaceHit with stable attributes (t, p, n, tangent, uv, part, facing, thickness, edge), a miss value and the subject-to-world transform.",
+ "symbol": "hit",
+ "sources": [
+  "hit.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "hit-contract-0.1"
+ ],
+ "attach": {},
+ "controls": [],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": []
+ },
+ "preview_cost": {
+  "status": "not-applicable"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.5A. Pose and scene_local come from scene.interface; the field set is new.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.5A."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2"
+}
