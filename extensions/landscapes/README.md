@@ -18,6 +18,10 @@ camera. Copy either example’s valley and sky instances, or use each independen
   Soil and crowns share a 4 km limit clipped by incoming depth. The march
   covers that interval in at most 288 samples plus 16 refinement steps.
   Finite spacing can still skip narrow peaks or nearly tangent contacts.
+  In a 960 × 540 CPU comparison, Cloud Ridge lost up to four pixels of
+  crest height against a dense reference. Distant ground pixels showing
+  sky fell from 11,023 to 347, including 21 newly missed pixels.
+  See the [camera comparisons and limits](visibility.md).
   Trees can disappear beyond the traversal budget. No trunks, cast shadows,
   subject reflections or water disturbance attachments.
 * [weather.atmosphere](components/weather.atmosphere/component.json) integrates
