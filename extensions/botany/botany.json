@@ -1,0 +1,56 @@
+{
+  "id": "aether.botany",
+  "version": "0.5.0",
+  "sources": ["botany.metal", "appearance.metal"],
+  "dependencies": ["metal_stdlib"],
+  "engine_helpers": [],
+  "optional_adapters": [
+    {"source":"wind_adapter.metal", "requires":["wind.field@0.1.0"], "entries":["botany::localWind"]},
+    {"source":"hit_adapter.metal", "requires":["scene.interface@0.1.0","hit.interface@0.1.0"], "entries":["botany::bound","botany::hit","botany::shade"]}
+  ],
+  "provenance": {"origin": "original", "license": "unselected", "notices": []},
+  "interface_entries": {
+    "contract":"hit/0.1", "source":"interface_entries.metal", "after":"hit_adapter.metal",
+    "geometry":{"symbol":"botany_plant", "attach":["material","motion"],
+      "hit_attributes":["t","p","n","tangent","uv","part","facing"],
+      "extra_control":{"name":"wind_mps","type":"float3","unit":"m/s","min":-100,"max":100,"default":[0,0,0]}},
+    "shading":{"symbol":"botany_finish", "requires_hit":["n","uv","part"],
+      "extra_control":{"name":"footprint","type":"float","unit":"normalized uv","min":0,"max":2,"default":0.002}}
+  },
+  "preview_cost": "pending",
+  "geometry": {
+    "entry": "botany::corner",
+    "constraints": ["width_m <= 0.75 * length_m"],
+    "controls": {
+      "species": {"type":"int", "unit":"enum", "min":0, "max":3, "default":2, "labels":["samara","leaf","grass","daisy"]},
+      "quality": {"type":"int", "unit":"subdivision multiplier", "min":1, "max":3, "default":1},
+      "seed": {"type":"int", "unit":"seed", "min":0, "max":2147483647, "default":0},
+      "length_m": {"type":"float", "unit":"m", "min":0.01, "max":1.5, "default":0.18},
+      "width_m": {"type":"float", "unit":"m", "min":0.001, "max":0.25, "default":0.006},
+      "curl_rad": {"type":"float", "unit":"rad", "min":-1.8, "max":1.8, "default":0.28},
+      "compliance": {"type":"float", "unit":"rad/(m/s)", "min":0, "max":0.5, "default":0.15}
+    },
+    "presets": {
+      "maple": {"species":0, "length_m":0.036, "width_m":0.012, "curl_rad":0.18, "compliance":0.015, "quality":3},
+      "rolled": {"species":1, "length_m":0.094, "width_m":0.039, "curl_rad":1.45, "compliance":0.08, "quality":2},
+      "fescue": {"species":2, "length_m":0.23, "width_m":0.004, "curl_rad":0.43, "compliance":0.24},
+      "field": {"species":3, "length_m":0.31, "width_m":0.048, "curl_rad":-0.12, "compliance":0.1}
+    }
+  },
+  "material": {
+    "entry": "botany::appearance",
+    "controls": {
+      "sheet": {"type":"float3", "unit":"linear RGB", "min":0, "max":1, "default":[0.12,0.32,0.038]},
+      "rib": {"type":"float3", "unit":"linear RGB", "min":0, "max":1, "default":[0.29,0.42,0.064]},
+      "core": {"type":"float3", "unit":"linear RGB", "min":0, "max":1, "default":[0.88,0.37,0.019]},
+      "roughness": {"type":"float", "unit":"1", "min":0, "max":1, "default":0.68},
+      "transmission": {"type":"float", "unit":"1", "min":0, "max":1, "default":0.33}
+    },
+    "presets": {
+      "parchment": {"sheet":[0.72,0.43,0.16], "rib":[0.39,0.17,0.038], "core":[0.2,0.068,0.018], "transmission":0.56},
+      "green": {"sheet":[0.074,0.24,0.025]},
+      "ivory": {"sheet":[0.9,0.81,0.59], "rib":[0.12,0.26,0.034], "transmission":0.42},
+      "copper": {"sheet":[0.66,0.14,0.025], "rib":[0.33,0.054,0.011], "roughness":0.78}
+    }
+  }
+}
