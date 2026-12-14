@@ -110,7 +110,7 @@
   "components": {
    "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
    "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
-   "botany.interface": "botany.interface@0.5.0 sha256:b182b4053f3148b7fbda8692f5ab79ac5cecdbee24834be6edf90b0160dc7440",
+   "botany.interface": "botany.interface@0.5.0 sha256:f839c780b5aa6da72b184b68be4c64deb7620046e9fd7cbb523d1dd0c10eef37",
    "botany.geometry": "botany.geometry@0.5.0 sha256:c36fb797c8271647ae26677b0cc4d2bc62402d48a7bc63043e4c72a29c849c80",
    "botany.motion": "botany.motion@0.5.0 sha256:85f4ad60173efcd1ca0ab22fad4788562cfb13c6c75defdc1badfb9dc01341ac",
    "botany.shading": "botany.shading@0.5.0 sha256:c24e60768db77ff42f67d8d4b345f79688ffdd0d712943067914bae7248b0054",
@@ -118,7 +118,7 @@
    "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
   },
   "extensions": {
-   "aether.botany": "aether.botany@0.5.0 sha256:ba4dc5fd194c973bcc7a71b9b79d54d4fd5410d4fc079d7e059a9e3750d7496b",
+   "aether.botany": "aether.botany@0.5.0 sha256:45b56bda323833e416ab11c66438bc2fc814ae201d13345e89ecd6304650b487",
    "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
   }
  }

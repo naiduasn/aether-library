@@ -71,6 +71,20 @@ void checkMesh(Plant c, Palette palette, float3 wind) {
 }
 
 void checkPlant(Plant c, Palette palette, float3 root) {
+    // Shoot through every diagonal of the close-up curled leaf, and just either side.
+    if (c.species == Leaf && c.seed == 8 && c.quality == 3) {
+        for (int row=0; row<rows(c,0); ++row) for (int col=0; col<columns(c,0); ++col) {
+            int face = row*2*columns(c,0)+col;
+            auto a = corner(c,calm,0,face,0).p;
+            auto b = corner(c,calm,0,face,1).p;
+            auto e = corner(c,calm,0,face,2).p;
+            float3 n = normalize(cross(b-a,e-a));
+            for (float shift : {-1.e-7f,0.f,1.e-7f}) {
+                float3 o = .5f*(b+e) + .05f*n + shift*normalize(cross(n,b-e));
+                assert(hit(c,calm,o,-n).t < .051f);
+            }
+        }
+    }
     float3 w = sampleAt(root,1.25f);
     Frame start = axis(c,w,0);
     assert(length(start.p)==0 && start.y.y==1);

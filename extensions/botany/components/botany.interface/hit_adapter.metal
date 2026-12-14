@@ -4,16 +4,33 @@
 namespace botany {
 inline float bound(Plant c) { return c.length_m + 2*c.width_m; }
 
+// Project along the dominant ray axis. Both neighbours evaluate a shared
+// edge in the same order, including when multiply-adds are contracted.
+inline float edge_area(float2 a, float2 b) {
+    if (a.x > b.x || (a.x == b.x && a.y > b.y))
+        return -(b.x*a.y - b.y*a.x);
+    return a.x*b.y - a.y*b.x;
+}
+
 inline SurfaceHit triangle(Vertex a, Vertex b, Vertex c, float3 o, float3 d, SurfaceHit best) {
     float3 e = b.p-a.p, f = c.p-a.p;
     float3 n = cross(e,f);
     float det = -dot(n,d);
     if (abs(det) <= 1.e-6f*length(n)) return best;
-    float3 offset = o-a.p;
-    float u = dot(offset,cross(d,f))/det;
-    float v = dot(d,cross(offset,e))/det;
-    if (u < 0 || v < 0 || u+v > 1) return best;
-    float t = dot(f,cross(offset,e))/det;
+    int z = abs(d.x)>abs(d.y) ? 0 : 1;
+    if (abs(d.z)>abs(d[z])) z = 2;
+    int x = (z+1)%3, y = (z+2)%3;
+    float2 shear = float2(d[x],d[y])/d[z];
+    float3 A = a.p-o, B = b.p-o, C = c.p-o;
+    float2 pa = float2(A[x],A[y])-shear*A[z];
+    float2 pb = float2(B[x],B[y])-shear*B[z];
+    float2 pc = float2(C[x],C[y])-shear*C[z];
+    float wa = edge_area(pb,pc), wb = edge_area(pc,pa), wc = edge_area(pa,pb);
+    if ((wa<0 || wb<0 || wc<0) && (wa>0 || wb>0 || wc>0)) return best;
+    float area = wa+wb+wc;
+    if (area == 0) return best;
+    float u = wb/area, v = wc/area;
+    float t = (wa*A[z]+wb*B[z]+wc*C[z])/(area*d[z]);
     if (t <= .0001f || t >= best.t) return best;
     SurfaceHit h = hit_miss();
     h.t = t;
