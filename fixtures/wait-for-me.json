@@ -1,0 +1,335 @@
+{
+ "format": "aether.project/0.1",
+ "duration_s": 12,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "title": "Wait for Me",
+ "cues": {
+  "friend_enters": 8.0
+ },
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.dawn-glow"
+  },
+  {
+   "id": "lake",
+   "component": "lake.surface@0.1.0",
+   "preset": "lake.windward"
+  },
+  {
+   "id": "mist",
+   "component": "mist.atmosphere@0.1.0",
+   "preset": "mist.low-lake"
+  },
+  {
+   "id": "paper",
+   "component": "paper.material@0.1.0",
+   "preset": "paper.windward-cream"
+  },
+  {
+   "id": "friend_paper",
+   "component": "paper.material@0.1.0",
+   "preset": "paper.friend-blue"
+  },
+  {
+   "id": "lead_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.lead-lonely"
+  },
+  {
+   "id": "lead",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.windward",
+   "attach": {
+    "material": "paper",
+    "motion": "lead_path"
+   }
+  },
+  {
+   "id": "friend_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.friend-return",
+   "controls": {
+    "enter_s": {
+     "cue": "friend_enters"
+    }
+   }
+  },
+  {
+   "id": "friend",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.windward",
+   "controls": {
+    "flutter_phase_s": 3.0
+   },
+   "attach": {
+    "material": "friend_paper",
+    "motion": "friend_path"
+   }
+  },
+  {
+   "id": "far_0_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     -9.0,
+     0.6,
+     14.0
+    ],
+    "phase_rad": 0.0
+   }
+  },
+  {
+   "id": "far_1_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     -4.0,
+     1.4,
+     22.0
+    ],
+    "phase_rad": 1.05
+   }
+  },
+  {
+   "id": "far_2_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     4.0,
+     1.0,
+     18.0
+    ],
+    "phase_rad": 2.1
+   }
+  },
+  {
+   "id": "far_3_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     9.0,
+     0.2,
+     26.0
+    ],
+    "phase_rad": 3.15
+   }
+  },
+  {
+   "id": "far_4_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     -13.0,
+     1.8,
+     30.0
+    ],
+    "phase_rad": 4.2
+   }
+  },
+  {
+   "id": "far_5_path",
+   "component": "flight.motion@0.1.0",
+   "preset": "flight.distant-flock",
+   "controls": {
+    "start": [
+     13.0,
+     0.8,
+     34.0
+    ],
+    "phase_rad": 5.25
+   }
+  },
+  {
+   "id": "far_0",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 0.0
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_0_path"
+   }
+  },
+  {
+   "id": "far_1",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 1.7
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_1_path"
+   }
+  },
+  {
+   "id": "far_2",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 3.4
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_2_path"
+   }
+  },
+  {
+   "id": "far_3",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 5.1
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_3_path"
+   }
+  },
+  {
+   "id": "far_4",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 6.8
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_4_path"
+   }
+  },
+  {
+   "id": "far_5",
+   "component": "glider.shape@0.1.0",
+   "preset": "glider.distant",
+   "controls": {
+    "scale_m": 0.8,
+    "flutter_phase_s": 8.5
+   },
+   "attach": {
+    "material": "paper",
+    "motion": "far_5_path"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "preset": "camera.low-track",
+   "attach": {
+    "target": "lead"
+   }
+  },
+  {
+   "id": "wind",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.lake-wind"
+  },
+  {
+   "id": "water",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.lapping",
+   "controls": {
+    "intensity": 0.12
+   }
+  },
+  {
+   "id": "piano_open",
+   "component": "sound.phrase@0.1.0",
+   "preset": "phrase.piano-three-notes",
+   "controls": {
+    "start_s": 0.5
+   }
+  },
+  {
+   "id": "piano_quicken",
+   "component": "sound.phrase@0.1.0",
+   "preset": "phrase.piano-quicken",
+   "controls": {
+    "start_s": 3.0
+   }
+  },
+  {
+   "id": "strings",
+   "component": "sound.phrase@0.1.0",
+   "preset": "phrase.strings-enter",
+   "controls": {
+    "start_s": {
+     "cue": "friend_enters"
+    }
+   }
+  },
+  {
+   "id": "piano_resolve",
+   "component": "sound.phrase@0.1.0",
+   "preset": "phrase.piano-resolve",
+   "controls": {
+    "start_s": {
+     "cue": "friend_enters",
+     "offset_s": 2.0
+    }
+   }
+  },
+  {
+   "id": "flutter_1",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.paper-flutter",
+   "controls": {
+    "start_s": 10.4,
+    "end_s": 11.1
+   }
+  },
+  {
+   "id": "flutter_2",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.paper-flutter",
+   "controls": {
+    "start_s": 11.0,
+    "end_s": 11.7,
+    "seed": 1
+   }
+  },
+  {
+   "id": "held_chord",
+   "component": "sound.phrase@0.1.0",
+   "preset": "phrase.held-chord",
+   "controls": {
+    "start_s": 10.0,
+    "hold_s": 2.0
+   }
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
+   "glider.shape": "glider.shape@0.1.0 sha256:d99a967e106cf04ed25382c0008b241283de5968e93ce23af3e429d982b2f56a",
+   "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
+   "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
+   "paper.material": "paper.material@0.1.0 sha256:74736181eb2d86a21a25570cfc64554eacd747aca9bb4b19a3885257b3afb1db",
+   "sound.foley": "sound.foley@0.1.0 sha256:1c4850fe42b3b287fde885c04d4d2108c2cfeb53291a9b7d735ff4e7245e09fe",
+   "sound.phrase": "sound.phrase@0.1.0 sha256:293d5edff320fb7f2bf13875760e75777fe98ec07e3b3b85ede9bc8373e36118",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
+  }
+ }
+}

@@ -1,0 +1,54 @@
+{
+ "format": "aether.package/0.1",
+ "id": "aether.starter",
+ "version": "0.1.0",
+ "summary": "One world, two stories: a lake, folded paper, two folded subjects, their motions, weather, light, cameras and sound presets for L0.1.",
+ "status": "release candidate, unreleased",
+ "engine": {
+  "name": "aether",
+  "repository": "https://github.com/naiduasn/Aether",
+  "compatible": ">=1.0.0 <2.0.0",
+  "tested_commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+  "base_metal": "engine/base.metal",
+  "base_metal_sha256": "5a523f816b6d10484f259451017b5d9c22cc988b8a808b2ea17f4362c5faa384",
+  "prelude": "engine/base.metal precedes component sources, as aether::Scene compiles them",
+  "verification": "pending: loader, compile and render checks run in Aether after all L0.1 and L0.2 PRs"
+ },
+ "components": [
+  "scene.interface",
+  "sunlight.light",
+  "lake.surface",
+  "rain-rings.effect",
+  "mist.atmosphere",
+  "paper.material",
+  "glider.shape",
+  "boat.shape",
+  "flight.motion",
+  "bob.motion",
+  "camera.rig",
+  "sound.foley",
+  "sound.phrase"
+ ],
+ "presets": "presets.json",
+ "excluded": ["studies/", "fixtures/", "tests/", "tools/"],
+ "kinds": {
+  "interface": {"entries": [], "description": "Shared types and hooks. No instances."},
+  "light": {"entries": ["light"], "min": 1, "max": 1, "signature": "SceneLight <symbol>_light(constant C& c, float t)"},
+  "surface": {"entries": ["height", "shade"], "max": 1, "signature": "float <symbol>_height(constant C& c, float2 p, float t); float3 <symbol>_shade(constant C& c, float3 o, float3 d, float t, SceneLight L, thread const float4* casters, int count, thread float& depth)", "hooks": "calls surface_disturbance(p, t), defined by the scene from attached effects"},
+  "effect": {"entries": ["disturbance"], "signature": "float <symbol>_disturbance(constant C& c, float2 p, float t)"},
+  "atmosphere": {"entries": ["apply"], "signature": "float3 <symbol>_apply(constant C& c, float3 col, float3 o, float3 d, float depth, float t, SceneLight L)"},
+  "material": {"entries": ["shade"], "signature": "float3 <symbol>_shade(constant C& c, PaperSample s, float3 d, float3 sun, float day, float t), all in the subject frame"},
+  "shape": {"entries": ["shape"], "required_controls": ["scale_m"], "signature": "PaperSample <symbol>_shape(constant C& c, float3 o, float3 d, float t), in local units"},
+  "motion": {"entries": ["motion"], "signature": "Pose <symbol>_motion(constant C& c, float t)", "hooks": "may call surface_height(p, t)"},
+  "camera": {"entries": ["ray"], "min": 1, "max": 1, "signature": "CameraRay <symbol>_ray(constant C& c, float2 uv, float t, Pose target, Pose anchor)"},
+  "sound": {"entries": [], "description": "Data-only Resonance binding. Times in seconds become sample positions at the project rate."}
+ },
+ "acceptance": {
+  "structural": "python tools/aetherlib.py check and python -m unittest discover tests",
+  "two_film": "pending",
+  "two_film_plan": "Coordinator runs Wait for Me then After the Rain sequentially with this digest and a fixed Aether commit, after all L0.1 and L0.2 PRs complete.",
+  "matched_original_comparison": "pending",
+  "preview_cost": "pending"
+ },
+ "license": {"status": "unselected", "notes": "No license has been selected for original code. Extracted Windward code keeps its Aether provenance. No outside code is included."}
+}

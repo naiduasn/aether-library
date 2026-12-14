@@ -1,0 +1,484 @@
+"""Offline validation, digests and reference composition for Aether Library packages.
+
+Standard library only. Nothing here renders, compiles shaders or synthesizes audio.
+
+    python tools/aetherlib.py check                  validate the package and fixtures
+    python tools/aetherlib.py digest                 print the package digest
+    python tools/aetherlib.py seal                   rewrite component digests after an edit
+    python tools/aetherlib.py lock PROJECT.json      pin a project to the current package
+    python tools/aetherlib.py compose PROJECT.json   print the resolved scene, sound plan and lock as JSON
+"""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE_FILE = "aether-package.json"
+PRESETS_FILE = "presets.json"
+# Names defined by Aether's engine/base.metal at the tested commit. Components may call only these
+# outside their own source and scene.interface.
+BASE_HELPERS = ("PI", "TAU", "sq", "sat", "ss", "rot", "hash", "hash2", "noise", "fb", "ridge")
+TYPES = {"float", "int", "float3", "enum", "ints"}
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+DEFINITION = re.compile(r"^(?!struct\b|constant\b|return\b)[A-Za-z_][\w<>]*\s+([A-Za-z_]\w*)\s*\(", re.M)
+
+
+class Invalid(ValueError):
+    pass
+
+
+def digest_bytes(data):
+    return "sha256:" + sha256(data).hexdigest()
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def load_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def version_tuple(v):
+    m = SEMVER.match(v or "")
+    if not m:
+        raise Invalid(f"not a semantic version: {v!r}")
+    return tuple(map(int, m.groups()))
+
+
+def in_range(version, spec):
+    """spec is a space-separated list of comparisons such as '>=1.0.0 <2.0.0'."""
+    v = version_tuple(version)
+    for term in spec.split():
+        op, bound = re.match(r"(>=|<=|>|<|=)?(.*)", term).groups()
+        b = version_tuple(bound)
+        ok = {">=": v >= b, "<=": v <= b, ">": v > b, "<": v < b}.get(op, v == b)
+        if not ok:
+            return False
+    return True
+
+
+def component_digest(folder, manifest):
+    """Digest of a manifest without its digest field, plus every source file's bytes."""
+    body = {k: v for k, v in manifest.items() if k != "digest"}
+    sources = {name: digest_bytes((folder / name).read_bytes()) for name in manifest.get("sources", [])}
+    return digest_bytes(canonical({"manifest": body, "sources": sources}))
+
+
+def package_files(root=ROOT):
+    """Files that make up the package. studies/, fixtures/, tests/ and tools/ are never included."""
+    pkg = load_json(root / PACKAGE_FILE)
+    files = [root / PACKAGE_FILE, root / PRESETS_FILE]
+    for cid in pkg["components"]:
+        files += sorted(p for p in (root / "components" / cid).rglob("*") if p.is_file())
+    return files
+
+
+def package_digest(root=ROOT):
+    lines = sorted(f"{p.relative_to(root).as_posix()} {digest_bytes(p.read_bytes())}\n" for p in package_files(root))
+    return digest_bytes("".join(lines).encode())
+
+
+class Package:
+    def __init__(self, root=ROOT):
+        self.root = Path(root)
+        self.manifest = load_json(self.root / PACKAGE_FILE)
+        self.components = {}
+        for cid in self.manifest["components"]:
+            if not re.match(r"^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$", cid):
+                raise Invalid(f"component {cid!r} must be a folder under components/; studies/ belongs to L0.2")
+            folder = self.root / "components" / cid
+            self.components[cid] = load_json(folder / "component.json")
+        self.presets = {p["id"]: p for p in load_json(self.root / PRESETS_FILE)["presets"]}
+
+    @property
+    def kinds(self):
+        return self.manifest["kinds"]
+
+    def source(self, cid):
+        m = self.components[cid]
+        return "".join((self.root / "components" / cid / s).read_text(encoding="utf-8") for s in m["sources"])
+
+    def find(self, ref):
+        cid, _, version = ref.partition("@")
+        m = self.components.get(cid)
+        if m is None:
+            raise Invalid(f"unknown component {cid!r}")
+        if version != m["version"]:
+            raise Invalid(f"{cid} is {m['version']} in this package, not {version or 'unversioned'}")
+        return m
+
+
+# Validation ---------------------------------------------------------------------------------------
+
+def check_value(ctrl, value, where):
+    t, name = ctrl["type"], f"{where}.{ctrl['name']}"
+    lo, hi = ctrl.get("min"), ctrl.get("max")
+
+    def number(x, integer=False):
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or (integer and not isinstance(x, int)):
+            raise Invalid(f"{name} must be {'an integer' if integer else 'a number'}, not {x!r}")
+        if x != x or (lo is not None and x < lo) or (hi is not None and x > hi):
+            raise Invalid(f"{name} = {x} is outside [{lo}, {hi}] {ctrl['unit']}")
+
+    if t == "float":
+        number(value)
+    elif t == "int":
+        number(value, True)
+    elif t == "float3":
+        if not isinstance(value, list) or len(value) != 3:
+            raise Invalid(f"{name} must be three numbers")
+        for x in value:
+            number(x)
+    elif t == "ints":
+        if not isinstance(value, list) or not value:
+            raise Invalid(f"{name} must be a non-empty list of integers")
+        for x in value:
+            number(x, True)
+    elif t == "enum":
+        if value not in ctrl["values"]:
+            raise Invalid(f"{name} must be one of {ctrl['values']}, not {value!r}")
+
+
+def check_component(pkg, cid):
+    m = pkg.components[cid]
+    folder = pkg.root / "components" / cid
+    where = f"component {cid}"
+    if m.get("format") != "aether.component/0.1" or m.get("id") != cid:
+        raise Invalid(f"{where}: format must be aether.component/0.1 and id must match its folder")
+    version_tuple(m["version"])
+    kind = pkg.kinds.get(m["kind"])
+    if kind is None:
+        raise Invalid(f"{where}: unknown kind {m['kind']!r}")
+    if not NAME.match(m["symbol"]):
+        raise Invalid(f"{where}: symbol must be snake_case")
+    for key in ("summary", "provides", "controls", "test_scene", "preview_cost", "provenance", "license", "digest"):
+        if key not in m:
+            raise Invalid(f"{where}: missing {key}")
+    names = [c["name"] for c in m["controls"]]
+    if len(set(names)) != len(names):
+        raise Invalid(f"{where}: duplicate control names")
+    for ctrl in m["controls"]:
+        if ctrl["type"] not in TYPES or not NAME.match(ctrl["name"]) or not ctrl.get("unit") or not ctrl.get("description"):
+            raise Invalid(f"{where}: control {ctrl['name']} needs a known type, snake_case name, unit and description")
+        if ctrl["type"] in ("float", "int", "float3", "ints") and ("min" not in ctrl or "max" not in ctrl):
+            raise Invalid(f"{where}: numeric control {ctrl['name']} needs min and max")
+        check_value(ctrl, ctrl["default"], where)
+    for req in kind.get("required_controls", []):
+        if req not in names:
+            raise Invalid(f"{where}: kind {m['kind']} requires control {req}")
+    for dep in m["dependencies"]:
+        other = pkg.components.get(dep["id"])
+        if other is None or other["version"] != dep["version"]:
+            raise Invalid(f"{where}: dependency {dep['id']}@{dep['version']} is not in this package")
+    for slot, spec in m["attach"].items():
+        if spec["kind"] not in pkg.kinds:
+            raise Invalid(f"{where}: attach slot {slot} names unknown kind {spec['kind']}")
+    if m["kind"] == "sound":
+        if m["sources"] or m.get("binding", {}).get("engine") != "resonance":
+            raise Invalid(f"{where}: sound components are data-only Resonance bindings")
+    else:
+        src = re.sub(r"//[^\n]*", "", pkg.source(cid))
+        if re.search(r"^\s*#\s*(include|import)", src, re.M):
+            raise Invalid(f"{where}: sources may not include or import other files")
+        for entry in kind["entries"]:
+            if not re.search(rf"\b{m['symbol']}_{entry}\s*\(", src):
+                raise Invalid(f"{where}: missing entry {m['symbol']}_{entry}()")
+        own = set()
+        for match in DEFINITION.finditer(src):
+            rest = src[match.end():]
+            brace, semi = rest.find("{"), rest.find(";")
+            if brace >= 0 and (semi < 0 or brace < semi):
+                own.add(match[1])
+                if not match[1].startswith(m["symbol"] + "_"):
+                    raise Invalid(f"{where}: function {match[1]} must start with {m['symbol']}_")
+        declared = set(m["engine_helpers"])
+        if not declared <= set(BASE_HELPERS):
+            raise Invalid(f"{where}: engine_helpers {sorted(declared - set(BASE_HELPERS))} are not in base.metal")
+        used = {h for h in BASE_HELPERS if re.search(rf"\b{h}\b(?!\w)" + (r"\s*\(" if h not in ("PI", "TAU") else ""), src)}
+        if used - own - declared:
+            raise Invalid(f"{where}: uses base helpers {sorted(used - own - declared)} without declaring them")
+    prov = m["provenance"]
+    if prov.get("origin") not in ("native", "extracted") or not prov.get("history"):
+        raise Invalid(f"{where}: provenance needs an origin of native or extracted and a history")
+    if prov["origin"] == "extracted":
+        if not prov["sources"] or not prov["modifications"]:
+            raise Invalid(f"{where}: extracted components list their sources and modifications")
+        for s in prov["sources"]:
+            if not all(s.get(k) for k in ("repository", "commit", "path", "sha256", "symbols", "lines")):
+                raise Invalid(f"{where}: each provenance source needs repository, commit, path, sha256, symbols and lines")
+            if s["repository"] != pkg.manifest["engine"]["repository"]:
+                raise Invalid(f"{where}: L0.1 adopts no outside code; {s['repository']} is not Aether")
+    if m["digest"] != component_digest(folder, m):
+        raise Invalid(f"{where}: digest does not match its manifest and sources; run seal after review")
+
+
+def check_preset(pkg, preset):
+    where = f"preset {preset['id']}"
+    m = pkg.find(f"{preset['component']}@{preset['version']}")
+    controls = {c["name"]: c for c in m["controls"]}
+    for name, value in preset["controls"].items():
+        if name not in controls:
+            raise Invalid(f"{where}: {m['id']}@{m['version']} has no control {name}")
+        check_value(controls[name], value, where)
+
+
+def check_package(root=ROOT):
+    pkg = Package(root)
+    p = pkg.manifest
+    if p.get("format") != "aether.package/0.1":
+        raise Invalid("package format must be aether.package/0.1")
+    version_tuple(p["version"])
+    for cid in pkg.components:
+        check_component(pkg, cid)
+    for preset in pkg.presets.values():
+        check_preset(pkg, preset)
+    for cid, m in pkg.components.items():
+        compose(dict(m["test_scene"], title=f"{cid} test scene"), pkg, pinned=False)
+    return pkg
+
+
+# Composition --------------------------------------------------------------------------------------
+
+def resolve(project, pkg):
+    """Return instances with merged controls: defaults, then preset, then project values with cues resolved."""
+    cues = project.get("cues", {})
+    out = {}
+    for inst in project["instances"]:
+        iid = inst["id"]
+        if not NAME.match(iid) or iid in out:
+            raise Invalid(f"instance id {iid!r} must be unique snake_case")
+        m = pkg.find(inst["component"])
+        controls = {c["name"]: c for c in m["controls"]}
+        values = {c["name"]: c["default"] for c in m["controls"]}
+        if "preset" in inst:
+            preset = pkg.presets.get(inst["preset"])
+            if preset is None:
+                raise Invalid(f"{iid}: unknown preset {inst['preset']}")
+            if (preset["component"], preset["version"]) != (m["id"], m["version"]):
+                raise Invalid(f"{iid}: preset {preset['id']} is for {preset['component']}@{preset['version']}")
+            values.update(preset["controls"])
+        for name, value in inst.get("controls", {}).items():
+            if name not in controls:
+                raise Invalid(f"{iid}: {m['id']} has no control {name}")
+            if isinstance(value, dict):
+                if controls[name]["unit"] != "s" or set(value) - {"cue", "offset_s"} or value.get("cue") not in cues:
+                    raise Invalid(f"{iid}.{name}: a cue reference needs a seconds control and a cue from the project")
+                value = cues[value["cue"]] + value.get("offset_s", 0)
+            values[name] = value
+        for name, value in values.items():
+            check_value(controls[name], value, iid)
+        out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
+    for iid, inst in out.items():
+        m = inst["component"]
+        for slot in set(inst["attach"]) - set(m["attach"]):
+            raise Invalid(f"{iid}: {m['id']} has no attach slot {slot}")
+        for slot, spec in m["attach"].items():
+            target = inst["attach"].get(slot)
+            if target is None:
+                if not spec.get("optional"):
+                    raise Invalid(f"{iid}: {m['id']} must attach {slot} to a {spec['kind']}")
+                continue
+            other = out.get(target)
+            if other is None:
+                raise Invalid(f"{iid}: attach {slot} names unknown instance {target}")
+            om = other["component"]
+            if om["kind"] != spec["kind"]:
+                raise Invalid(f"{iid}: {slot} needs a {spec['kind']}, but {target} is a {om['kind']}")
+            if spec.get("capability") and spec["capability"] not in om["provides"]:
+                raise Invalid(f"{iid}: {slot} needs {spec['capability']}, which {om['id']} does not provide")
+    return out
+
+
+def metal_literal(ctrl, v):
+    num = lambda x: repr(float(x)) if ctrl["type"] != "int" else str(int(x))
+    return f"float3({', '.join(num(x) for x in v)})" if ctrl["type"] == "float3" else num(v)
+
+
+def struct_name(m):
+    return "".join(w.capitalize() for w in m["symbol"].split("_")) + "Controls"
+
+
+def ordered_components(pkg, used):
+    order, seen = [], set()
+
+    def visit(cid):
+        if cid not in seen:
+            seen.add(cid)
+            for dep in pkg.components[cid]["dependencies"]:
+                visit(dep["id"])
+            order.append(cid)
+    for cid in sorted(used):
+        visit(cid)
+    return order
+
+
+def compose_metal(pkg, insts):
+    """Reference Metal scene for Aether's loader: component sources, control constants, hooks and shade()."""
+    visual = {i: x for i, x in insts.items() if x["component"]["kind"] != "sound"}
+    if not visual:
+        return None
+    by_kind = {}
+    for iid, x in visual.items():
+        by_kind.setdefault(x["component"]["kind"], []).append(iid)
+    for kind, spec in pkg.kinds.items():
+        n = len(by_kind.get(kind, []))
+        if n < spec.get("min", 0) or n > spec.get("max", n):
+            raise Invalid(f"a scene needs {spec.get('min', 0)} to {spec.get('max', 'any')} {kind} instances, not {n}")
+    used = {x["component"]["id"] for x in visual.values()}
+    parts = []
+    for cid in ordered_components(pkg, used):
+        m = pkg.components[cid]
+        parts.append(f"// {cid}@{m['version']} {m['digest']}\n")
+        if m["controls"]:
+            fields = "".join(f"    {'float' if c['type'] != 'int' and c['type'] != 'float3' else c['type']} {c['name']};\n"
+                             for c in m["controls"])
+            parts.append(f"struct {struct_name(m)} {{\n{fields}}};\n")
+        parts.append(pkg.source(cid))
+    parts.append("\n// Instances\n")
+    for iid, x in visual.items():
+        m = x["component"]
+        if m["controls"]:
+            vals = ", ".join(metal_literal(c, x["controls"][c["name"]]) for c in m["controls"])
+            parts.append(f"constant {struct_name(m)} i_{iid} = {{{vals}}};\n")
+
+    def sym(iid):
+        return visual[iid]["component"]["symbol"]
+
+    surface = by_kind.get("surface", [None])[0]
+    effects = [i for i in by_kind.get("effect", []) if visual[i]["attach"].get("surface") == surface]
+    disturb = " + ".join(f"{sym(i)}_disturbance(i_{i}, p, t)" for i in effects) or "0."
+    height = f"{sym(surface)}_height(i_{surface}, p, t) + surface_disturbance(p, t)" if surface else "0."
+    parts.append(f"float surface_disturbance(float2 p, float t) {{ return {disturb}; }}\n")
+    parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
+
+    shapes = by_kind.get("shape", [])
+    (light,), (camera,) = by_kind["light"], by_kind["camera"]
+    body = [f"    SceneLight L = {sym(light)}_light(i_{light}, t);"]
+    for s in shapes:
+        mot = visual[s]["attach"]["motion"]
+        body.append(f"    Pose pose_{s} = {sym(mot)}_motion(i_{mot}, t);")
+    casters = ", ".join(f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes) or "float4(0, -1.e6, 0, 0)"
+    body.append(f"    float4 casters[{max(1, len(shapes))}] = {{{casters}}};")
+    target = visual[camera]["attach"].get("target")
+    if target:
+        mot = visual[target]["attach"]["motion"]
+        body.append(f"    Pose anchor = {sym(mot)}_motion(i_{mot}, i_{camera}.anchor_time_s);")
+        body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, pose_{target}, anchor);")
+    else:
+        body.append("    Pose origin = scene_pose(float3(0, 0, 0), float3(0, 0, 1), 0.);")
+        body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, origin, origin);")
+    body.append("    float depth = 1.e5;")
+    if surface:
+        body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(shapes)}, depth);")
+    else:
+        body.append("    float3 col = scene_sky(L, ray.d);")
+    for s in shapes:
+        mat = visual[s]["attach"]["material"]
+        body.append(f"""    {{
+        Pose p = pose_{s};
+        float sc = i_{s}.scale_m;
+        float3 ld = scene_local(ray.d, p);
+        PaperSample s = {sym(s)}_shape(i_{s}, scene_local(ray.o - p.pos, p) / sc, ld, t);
+        if (s.t * sc < depth) {{
+            depth = s.t * sc;
+            col = {sym(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
+        }}
+    }}""")
+    for a in by_kind.get("atmosphere", []):
+        body.append(f"    col = {sym(a)}_apply(i_{a}, col, ray.o, ray.d, depth, t, L);")
+    body.append("    return col;")
+    parts.append("\nstruct SceneData {\n    uint unused;\n};\n")
+    parts.append("float3 shade(float2 uv, float t, constant SceneData& data) {\n" + "\n".join(body) + "\n}\n")
+    return "".join(parts)
+
+
+def compose_sound(insts, rate):
+    plan = []
+    for iid, x in insts.items():
+        m, c = x["component"], x["controls"]
+        if m["kind"] != "sound":
+            continue
+        at = lambda s: round(s * rate)
+        if m["symbol"] == "foley":
+            if c["end_s"] <= c["start_s"]:
+                raise Invalid(f"{iid}: end_s must follow start_s")
+            args = {"intensity": c["intensity"], "seconds": c["end_s"] - c["start_s"]}
+            if c["generator"] == "rain":
+                args["surface"] = c["surface"]
+            plan.append({"instance": iid, "call": f"resonance.foley.{c['generator']}", "args": args,
+                         "start_sample": at(c["start_s"]), "end_sample": at(c["end_s"]),
+                         "fade_in_samples": at(c["fade_in_s"]), "fade_out_samples": at(c["fade_out_s"]),
+                         "gain_db": c["gain_db"], "seed": c["seed"]})
+        else:
+            notes = [{"pitch": p, "start_sample": at(c["start_s"] + k * c["spacing_s"]),
+                      "length_samples": at(c["hold_s"]), "velocity": c["velocity"]} for k, p in enumerate(c["pitches"])]
+            plan.append({"instance": iid, "call": "resonance.sampler", "instrument": c["instrument"],
+                         "samples_sha256": m["binding"]["samples"]["sha256"], "notes": notes, "gain_db": c["gain_db"]})
+    return plan
+
+
+def lock(project, pkg, insts):
+    used = sorted({x["component"]["id"] for x in insts.values()})
+    return {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
+            "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
+
+
+def compose(project, pkg=None, pinned=True):
+    pkg = pkg or Package()
+    engine = project.get("engine")
+    if engine and not in_range(engine["aether"], pkg.manifest["engine"]["compatible"]):
+        raise Invalid(f"Aether {engine['aether']} is outside {pkg.manifest['engine']['compatible']}")
+    insts = resolve(project, pkg)
+    result = {"metal": compose_metal(pkg, insts), "sound": compose_sound(insts, project.get("sample_rate", 48000)),
+              "controls": {i: x["controls"] for i, x in insts.items()}, "lock": lock(project, pkg, insts)}
+    if pinned and project.get("library") != result["lock"]:
+        raise Invalid(f"{project.get('title')}: library pin differs from the package; review the change, then run lock")
+    return result
+
+
+def check_fixtures(pkg):
+    for path in sorted((pkg.root / "fixtures").glob("*.json")):
+        compose(load_json(path), pkg)
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "check"
+    if cmd == "check":
+        pkg = check_package()
+        check_fixtures(pkg)
+        print(f"ok {pkg.manifest['id']}@{pkg.manifest['version']} {package_digest()}")
+    elif cmd == "digest":
+        print(package_digest())
+    elif cmd == "seal":
+        pkg = Package()
+        for cid, m in pkg.components.items():
+            m["digest"] = component_digest(pkg.root / "components" / cid, m)
+            (pkg.root / "components" / cid / "component.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n")
+        print(package_digest())
+    elif cmd in ("lock", "compose") and len(argv) == 3:
+        path = Path(argv[2])
+        project = load_json(path)
+        if cmd == "lock":
+            project["library"] = compose(project, pinned=False)["lock"]
+            path.write_text(json.dumps(project, indent=1, ensure_ascii=False) + "\n")
+            print(project["library"]["digest"])
+        else:
+            print(json.dumps(compose(project), indent=1))
+    else:
+        print(__doc__, file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except Invalid as e:
+        print(f"invalid: {e}", file=sys.stderr)
+        sys.exit(1)

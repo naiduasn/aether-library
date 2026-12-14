@@ -1,0 +1,226 @@
+{
+ "format": "aether.component/0.1",
+ "id": "sunlight.light",
+ "version": "0.1.0",
+ "kind": "light",
+ "summary": "A sun that rises or sets between two elevations over a timed ramp, with matching day and night sky tints.",
+ "symbol": "sunlight",
+ "sources": [
+  "sunlight.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "ss"
+ ],
+ "provides": [
+  "sunlight"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "azimuth_rad",
+   "type": "float",
+   "default": 0.2544,
+   "min": -3.1416,
+   "max": 3.1416,
+   "unit": "rad",
+   "description": "Sun bearing from +z toward +x."
+  },
+  {
+   "name": "elevation_from_rad",
+   "type": "float",
+   "default": -0.0869,
+   "min": -0.5,
+   "max": 1.5,
+   "unit": "rad",
+   "description": "Elevation before the ramp."
+  },
+  {
+   "name": "elevation_to_rad",
+   "type": "float",
+   "default": 0.1175,
+   "min": -0.5,
+   "max": 1.5,
+   "unit": "rad",
+   "description": "Elevation after the ramp."
+  },
+  {
+   "name": "ramp_start_s",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 600,
+   "unit": "s",
+   "description": "Ramp start. Accepts a cue in a project."
+  },
+  {
+   "name": "ramp_end_s",
+   "type": "float",
+   "default": 12.0,
+   "min": 0,
+   "max": 600,
+   "unit": "s",
+   "description": "Ramp end. Accepts a cue in a project."
+  },
+  {
+   "name": "day_from",
+   "type": "float",
+   "default": 0.2,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Daylight before the ramp."
+  },
+  {
+   "name": "day_to",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Daylight after the ramp."
+  },
+  {
+   "name": "sun_from",
+   "type": "float",
+   "default": 0.35,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Sun strength before the ramp, relative to after."
+  },
+  {
+   "name": "sun_color",
+   "type": "float3",
+   "default": [
+    1,
+    0.5,
+    0.171
+   ],
+   "min": 0,
+   "max": 8,
+   "unit": "linear-rgb",
+   "description": "Sun radiance scale."
+  },
+  {
+   "name": "zenith_night",
+   "type": "float3",
+   "default": [
+    0.006,
+    0.02,
+    0.05
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Sky overhead at night."
+  },
+  {
+   "name": "zenith_day",
+   "type": "float3",
+   "default": [
+    0.1,
+    0.16,
+    0.26
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Sky overhead by day."
+  },
+  {
+   "name": "horizon_night",
+   "type": "float3",
+   "default": [
+    0.023,
+    0.077,
+    0.126
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Sky at the horizon at night."
+  },
+  {
+   "name": "horizon_day",
+   "type": "float3",
+   "default": [
+    0.44,
+    0.185,
+    0.087
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Sky at the horizon by day."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/light.metal",
+    "sha256": "3096d5f1627809a6c87cc63e9be071879df3cfcd7ec1c2f54e2658ca6ce1fc78",
+    "symbols": [
+     "filmSun",
+     "day"
+    ],
+    "lines": "3-4"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/world.metal",
+    "sha256": "eba83d0509b3b32df8486f2e7c2c006131dcd3b29cb0018cfd2faab92c867271",
+    "symbols": [
+     "sea (sun and haze colours)"
+    ],
+    "lines": "53, 73-74"
+   }
+  ],
+  "modifications": [
+   "Fixed Windward times became ramp controls.",
+   "Elevation and azimuth replace the hand-built direction vector.",
+   "Horizon tints taken from the sea haze colours.",
+   "Windward's two-stage day() became one ramp from day_from to day_to, default 0.2 to 1.",
+   "Added sun_from intensity and zenith colours."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
+}
