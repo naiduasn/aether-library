@@ -88,11 +88,13 @@ class Catalog(dict):
         self.pkg, self.digest = pkg, digest
 
 
-def load(root=REPO, expect_digest=None):
-    """Verify the package at root with trusted aetherlib, then index its components."""
+def load(root=REPO, expect_digest=None, extensions=()):
+    """Verify the package at root with trusted aetherlib, then index its components.
+
+    extensions: opt-in extension ids under root/extensions/ (data only), indexed alongside the starter."""
     root = Path(root)
     try:
-        pkg = lib.check_package(root)
+        pkg = lib.check_package(root, extensions)
         digest = lib.package_digest(root)
     except (ValueError, KeyError, TypeError, OSError) as e:
         raise ValueError(f"{root}: package failed verification: {e}") from e
@@ -102,6 +104,10 @@ def load(root=REPO, expect_digest=None):
     engine = pkg.manifest["engine"]["compatible"]
     for cid, m in pkg.components.items():
         cat[cid] = normalize(m, engine)
+        if cid in pkg.origin:  # opt-in extension entries say where they come from and their hit contract
+            x = pkg.extensions[pkg.origin[cid]]
+            cat[cid]["extension"] = f"{pkg.origin[cid]}@{x['manifest']['version']} {x['digest']}"
+            cat[cid].update({k: m[k] for k in ("hit_attributes", "requires_hit") if k in m})
     return cat
 
 
@@ -250,6 +256,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--root", default=str(REPO), help="package root holding aether-package.json")
     ap.add_argument("--digest", help="expected package digest (sha256:...)")
+    ap.add_argument("--extension", action="append", default=[], help="also index an opt-in extension by id")
     ap.add_argument("op", choices=["search", "show", "check", "apply", "package", "json"])
     ap.add_argument("arg", nargs="?", default="", help="search text or component id")
     ap.add_argument("--kind")
@@ -261,7 +268,7 @@ def main(argv=None):
     ap.add_argument("--set", action="append", help="control=value (JSON value)")
     a = ap.parse_args(argv)
     try:
-        catalog = load(a.root, a.digest)
+        catalog = load(a.root, a.digest, a.extension)
     except ValueError as e:
         print(json.dumps({"error": str(e)}, indent=2))
         return 1

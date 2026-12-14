@@ -1,0 +1,183 @@
+{
+ "format": "aether.project/0.1",
+ "title": "Botany meadow",
+ "duration_s": 4,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "extensions": [
+  "aether.interface@0.1.0",
+  "aether.botany@0.5.0"
+ ],
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0"
+  },
+  {
+   "id": "green",
+   "component": "botany.shading@0.5.0",
+   "preset": "botany.green"
+  },
+  {
+   "id": "root0",
+   "component": "botany.motion@0.5.0",
+   "controls": {
+    "root_m": [
+     -0.04,
+     0,
+     0.02
+    ]
+   }
+  },
+  {
+   "id": "fescue0",
+   "component": "botany.geometry@0.5.0",
+   "preset": "botany.fescue",
+   "controls": {
+    "seed": 19,
+    "wind_mps": [
+     0.8,
+     0,
+     0.25
+    ]
+   },
+   "attach": {
+    "motion": "root0",
+    "material": "green"
+   }
+  },
+  {
+   "id": "root1",
+   "component": "botany.motion@0.5.0",
+   "controls": {
+    "root_m": [
+     -0.034,
+     0,
+     0.01
+    ]
+   }
+  },
+  {
+   "id": "fescue1",
+   "component": "botany.geometry@0.5.0",
+   "preset": "botany.fescue",
+   "controls": {
+    "seed": 23,
+    "wind_mps": [
+     0.8,
+     0,
+     0.25
+    ],
+    "length_m": 0.16,
+    "curl_rad": -0.35
+   },
+   "attach": {
+    "motion": "root1",
+    "material": "green"
+   }
+  },
+  {
+   "id": "ivory",
+   "component": "botany.shading@0.5.0",
+   "preset": "botany.ivory"
+  },
+  {
+   "id": "root2",
+   "component": "botany.motion@0.5.0",
+   "controls": {
+    "root_m": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "id": "field2",
+   "component": "botany.geometry@0.5.0",
+   "preset": "botany.field",
+   "controls": {
+    "seed": 32,
+    "wind_mps": [
+     0.8,
+     0,
+     0.25
+    ]
+   },
+   "attach": {
+    "motion": "root2",
+    "material": "ivory"
+   }
+  },
+  {
+   "id": "root3",
+   "component": "botany.motion@0.5.0",
+   "controls": {
+    "root_m": [
+     0.04,
+     0,
+     -0.02
+    ]
+   }
+  },
+  {
+   "id": "rolled3",
+   "component": "botany.geometry@0.5.0",
+   "preset": "botany.rolled",
+   "controls": {
+    "seed": 8,
+    "wind_mps": [
+     0.8,
+     0,
+     0.25
+    ],
+    "quality": 1
+   },
+   "attach": {
+    "motion": "root3",
+    "material": "green"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "controls": {
+    "distance_m": 0.58,
+    "height_m": 0.15,
+    "look_offset": [
+     0,
+     0.15,
+     0
+    ],
+    "focal": 1.4,
+    "sway_rad": 0
+   },
+   "attach": {
+    "target": "field2"
+   }
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
+   "botany.interface": "botany.interface@0.5.0 sha256:f839c780b5aa6da72b184b68be4c64deb7620046e9fd7cbb523d1dd0c10eef37",
+   "botany.geometry": "botany.geometry@0.5.0 sha256:c36fb797c8271647ae26677b0cc4d2bc62402d48a7bc63043e4c72a29c849c80",
+   "botany.motion": "botany.motion@0.5.0 sha256:85f4ad60173efcd1ca0ab22fad4788562cfb13c6c75defdc1badfb9dc01341ac",
+   "botany.shading": "botany.shading@0.5.0 sha256:c24e60768db77ff42f67d8d4b345f79688ffdd0d712943067914bae7248b0054",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
+  },
+  "extensions": {
+   "aether.botany": "aether.botany@0.5.0 sha256:45b56bda323833e416ab11c66438bc2fc814ae201d13345e89ecd6304650b487",
+   "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
+  }
+ }
+}
