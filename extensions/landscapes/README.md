@@ -1,0 +1,119 @@
+# Landscapes 0.1.0
+
+Use the shared extension loader from #9. The [manifest](aether-extension.json)
+pins the starter package. No other extension is required. Both
+[Meadow Valley](examples/meadow-valley.json) and [Cloud Ridge](examples/cloud-ridge.json)
+are locked, silent projects with a fixed camera, changing sunlight and moving clouds.
+
+## Composition
+
+Add `"extensions": ["aether.landscapes@0.1.0"]` to a project with a light and
+camera. Copy either example’s valley and sky instances, or use each independently.
+
+* [landscape.surface](components/landscape.surface/component.json) occupies the
+  single surface slot. Height is the higher of soil and channel water. The
+  surface traces from above, shades grass, rock and sky-reflecting water and
+  visits up to 96 cells for opaque ellipsoid crowns. The closest hit sets
+  scene depth. A miss keeps the sky. Set `occupancy` to zero to remove trees.
+  The 144-step terrain march can miss narrow peaks or distant grazing hits.
+  Trees can disappear beyond the traversal budget. No trunks, cast shadows,
+  subject reflections or water disturbance attachments.
+* [weather.atmosphere](components/weather.atmosphere/component.json) integrates
+  twelve samples of the visible cloud interval up to opaque depth or 30 km.
+  Set `coverage` to zero to bypass it. Horizontal `wind_mps` uses absolute
+  film time. This layer can also run with a starter surface or sky alone.
+
+The [presets](presets.json) pair `landscape.meadow-valley` with
+`weather.meadow-valley` and `landscape.cloud-ridge` with `weather.cloud-ridge`.
+They have independent seeds. Examples adjust the terrain and cloud controls
+for the camera. In particular, Cloud Ridge lowers the water datum from 120 m
+to zero. Keep the camera above ground when changing it.
+
+## Standalone Metal API
+
+The original [terrain](terrain.metal), [forest](forest.metal) and
+[clouds](clouds.metal) files retain their paths and signatures. For standalone
+hosts, use the [pinned engine prelude and source order](public-api.json).
+The original `LandscapeControls` aggregate consists of the surface controls
+in order followed by `base_m`, `thickness_m`, `scale_m` and `coverage`.
+[check.py](check.py) builds this aggregate with the shared resolver and
+checks the component-local copies against the public queries. The composer
+provides only base.metal, so its surface supplies its own bounded trace and
+its weather functions use a separate controls struct and prefix. Do not
+concatenate the standalone API into an already composed scene.
+
+All query inputs must be finite. Use a local origin, unit rays, nonnegative
+footprints and limits in metres, a nonnegative ray cone and a positive trace
+budget. The host bounds positions and travel to preserve float precision.
+
+* `LandscapeField f{controls}` takes XZ in that order. `f.bank(xz)` is the
+  signed horizontal X offset from the nearest bank at this Z. `f(xz, width)`
+  returns ground Y in [water − depth, water + 1 m + relief]. Use 0.02 m for
+  stable anchors. Water exists where ground is strictly below water Y. Clip
+  water separately, including when looking up from below. `landscape_trace`
+  traces soil only and returns the limit on a miss. Use a limit ≥ 0.001 m.
+  `landscape_normal` uses the engine finite difference with a 1 mm minimum.
+  As in World, sampled stepping can skip thin features, especially at steep
+  settings. Use direct elevation for collisions and placement.
+* Enumerate signed `int2(floor(xz / spacing_m))` cells once each within a
+  caller-selected region. `landscape_tree(controls, cell)` returns a local
+  candidate. Skip absent entries. Use (world seed, cell X, cell Z) as identity.
+  Foot Y matches soil, radius fits the cell, species is a [0,1) selector.
+  Occupancy is applied after the open strip and altitude exclusions. One stand,
+  no traversal, silhouettes or canopy shading. Cell jitter is integer-keyed.
+  Float terrain near cutoffs may differ across hardware.
+* `landscape_interval` returns ray distances clipped to [0, limit], or
+  (0,0) when empty. Horizontal rays on a boundary see zero density.
+  `landscape_cloud` returns a unitless [0,1] mask at absolute shutter seconds
+  with constant XZ velocity in m/s. For variable wind such as B’s
+  `wind_velocity` (world m/s at absolute seconds), pass cumulative XZ
+  displacement in metres from a common epoch to `landscape_weather`. A single
+  gust velocity times elapsed seconds would misplace the field. Wind integration
+  and extinction per metre belong to the caller. The layer is planar and uses
+  height-shifted 2D noise, unsuitable for orbital views. `landscape_air`
+  bridges local coordinates to Aether's spherical clear-air integration with
+  an external unit sun direction. Y zero is the planetary datum. Use this only
+  on above-datum segments and avoid applying clear air twice.
+
+## Standalone examples
+
+[examples.metal](examples.metal) is compiled after both presets by the harness.
+
+1. **The Last Firefly** uses `meadow_valley`. Test an XZ site with
+   `meadow_anchor` before placing a light above the open shelf. For instance
+   (10,0) is accepted, (0,0) is wet and (90,0) is outside the meadow. The
+   caller can enumerate forest cells beyond the clearing independently.
+2. **One Wish** uses `cloud_ridge`. Pass the smaller of seed distance and
+   opaque depth to `ridge_midpoint`. A ray from below can reach the seed
+   without touching the cloud base at Y 300 m. A longer ray can cross the
+   185 m layer. The midpoint illustrates a query, not a volume integral.
+
+## Provenance
+
+Native Aether extractions from naiduasn/Aether at
+`51162642fb0d347fa88fe9c2f3f57a9d2db9fc66`. File hashes and helper names are
+in the component manifests and public-api.json. World (`examples/world/river.metal`, lines 1–33 and 68–104)
+supplies the channel, filtered slopes and cell placement approach. Replaced
+the expanding river and stones with a bounded bed and shelf, and the rotated
+camera traversals with direct seeded candidates. Atmosphere
+(`examples/atmosphere/flight.metal`, lines 5–56) supplies the height envelope
+and first visible interval idea. Replaced sphere intersections and sampled
+3D weather with a slab, procedural bands and external travel. No external
+study code or assets used. License unselected, as in the starter.
+
+## Verification from repository root
+
+```sh
+python3 extensions/landscapes/check.py
+python3 extensions/landscapes/check.py --offline "$AETHER_ROOT"
+python3 tools/aetherlib.py check
+```
+
+Run these commands in a tree with the #9 loader. Before merge, copy this
+directory into a temporary copy of #9. The serial CPU checks use Clang
+vectors, synthetic noise and a stub sky. They test the standalone queries,
+source parity, controls, soil and water depth, tree intersections and cloud
+clipping, including sparse probes inside both example camera views. The
+offline check verifies five source hashes and compiles the public API and
+both composed scenes to temporary AIR. No GPU execution. Actual visual
+quality, engine numerical parity, motion, aliasing and cost remain unverified.

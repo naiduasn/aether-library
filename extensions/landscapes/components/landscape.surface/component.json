@@ -1,0 +1,205 @@
+{
+ "format": "aether.component/0.1",
+ "id": "landscape.surface",
+ "version": "0.1.0",
+ "kind": "surface",
+ "symbol": "landscape",
+ "summary": "Valley floor, river and seeded forest crowns with shared opaque depth.",
+ "sources": [
+  "terrain.metal",
+  "forest.metal",
+  "surface.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "noise",
+  "fb"
+ ],
+ "provides": [
+  "terrain-height",
+  "forest-placement"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 37,
+   "min": 0,
+   "max": 2147483647,
+   "unit": "seed",
+   "description": "World variation and cell keys"
+  },
+  {
+   "name": "water_m",
+   "type": "float",
+   "default": 0,
+   "min": -500,
+   "max": 4000,
+   "unit": "m",
+   "description": "Water plane Y"
+  },
+  {
+   "name": "depth_m",
+   "type": "float",
+   "default": 1.2,
+   "min": 0.1,
+   "max": 20,
+   "unit": "m",
+   "description": "Maximum channel depth"
+  },
+  {
+   "name": "channel_m",
+   "type": "float",
+   "default": 2,
+   "min": 0.5,
+   "max": 100,
+   "unit": "m",
+   "description": "Channel half width"
+  },
+  {
+   "name": "bend_m",
+   "type": "float",
+   "default": 4,
+   "min": 0,
+   "max": 30,
+   "unit": "m",
+   "description": "Centreline amplitude"
+  },
+  {
+   "name": "meadow_m",
+   "type": "float",
+   "default": 24,
+   "min": 0,
+   "max": 500,
+   "unit": "m",
+   "description": "Open strip beyond either bank"
+  },
+  {
+   "name": "run_m",
+   "type": "float",
+   "default": 200,
+   "min": 10,
+   "max": 2000,
+   "unit": "m",
+   "description": "Horizontal ridge transition"
+  },
+  {
+   "name": "relief_m",
+   "type": "float",
+   "default": 60,
+   "min": 0,
+   "max": 1000,
+   "unit": "m",
+   "description": "Maximum rise above shelf"
+  },
+  {
+   "name": "spacing_m",
+   "type": "float",
+   "default": 4,
+   "min": 1,
+   "max": 30,
+   "unit": "m",
+   "description": "Square cell side"
+  },
+  {
+   "name": "occupancy",
+   "type": "float",
+   "default": 0.65,
+   "min": 0,
+   "max": 1,
+   "unit": "fraction",
+   "description": "Candidate retention probability"
+  },
+  {
+   "name": "tree_m",
+   "type": "float",
+   "default": 9,
+   "min": 1,
+   "max": 80,
+   "unit": "m",
+   "description": "Maximum tree height"
+  },
+  {
+   "name": "treeline_m",
+   "type": "float",
+   "default": 100,
+   "min": 1,
+   "max": 1500,
+   "unit": "m",
+   "description": "Forest cutoff above water"
+  }
+ ],
+ "test_scene": {
+  "duration_s": 8,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0",
+    "preset": "sunlight.clearing"
+   },
+   {
+    "id": "field",
+    "component": "landscape.surface@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "controls": {
+     "distance_m": 42,
+     "height_m": 8,
+     "look_offset": [
+      0,
+      6,
+      0
+     ],
+     "yaw_rad": 0,
+     "focal": 0.86,
+     "frame_y": 0,
+     "sway_rad": 0
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "Awaiting coordinator GPU verification."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "path": "examples/world/river.metal",
+    "lines": "1-33,68-104",
+    "sha256": "d1725715bf0f951567621849ae869dfa95d4bed506cc987ca31ced1296a9c5fe",
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "symbols": [
+     "edge",
+     "Valley",
+     "forest"
+    ]
+   }
+  ],
+  "modifications": [
+   "Bounded shelf and relief, signed cell sampler in place of camera traversal",
+   "Added bounded soil march, cell traversal, crown intersections and daylight shading."
+  ],
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "Initial landscape integration."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:83b0057d7361bed55afcc6b53427bdc3833c7b286332af09592d2bfbf221a9e4"
+}

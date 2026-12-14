@@ -12,21 +12,23 @@ SurfaceHit ellipsoid_hit(constant EllipsoidControls& c, float3 o, float3 d, floa
     SurfaceHit h = hit_miss();
     float3 r = ellipsoid_radii(c, t);
     float3 q = (o - c.offset_m) / r, k = d / r;
-    float a = dot(k, k), b = dot(q, k), e = dot(q, q) - 1.;
-    float disc = b * b - a * e;
-    if (disc < 0.)
+    // Measure the chord at closest approach to preserve millimetre radii at distance.
+    float a = dot(k, k), mid = -dot(q, k) / a;
+    float3 closest = q + mid * k;
+    float chord2 = 1. - dot(closest, closest);
+    if (chord2 < 0.)
         return h;
-    float root = sqrt(disc);
-    float t0 = (-b - root) / a, t1 = (-b + root) / a;
+    float delta = sqrt(chord2 / a);
+    float t0 = mid - delta, t1 = mid + delta;
     if (t1 <= .0001)
         return h;
     bool outside = t0 > .0001;
     float s = outside ? t0 : t1;
-    float3 u = q + s * k;  // on the unit sphere
+    float3 u = closest + (outside ? -delta : delta) * k;  // on the unit sphere
     float3 n = normalize(u / r);
     if (dot(n, d) > 0.)
         n = -n;
-    float lon = atan2(u.x, u.y), lat = asin(clamp(u.z, -1., 1.));
+    float lon = (u.x == 0. && u.y == 0.) ? 0. : atan2(u.x, u.y), lat = asin(clamp(u.z, -1., 1.));
     float ring = .5 * (r.x + r.y);
     float3 tg = float3(r.x * cos(lon), -r.y * sin(lon), 0.);
     tg -= n * dot(tg, n);

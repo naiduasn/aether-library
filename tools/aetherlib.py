@@ -96,9 +96,15 @@ def package_digest(root=ROOT):
     return digest_bytes("".join(lines).encode())
 
 
+def reject_extension_links(folder):
+    if folder.is_symlink() or any(p.is_symlink() for p in folder.rglob("*")):
+        raise Invalid(f"symlink in extension {folder.name}")
+
+
 def extension_digest(folder):
     """Digest of an extension: its manifest, presets and listed component folders, like package_digest."""
     folder = Path(folder)
+    reject_extension_links(folder)
     ext = load_json(folder / EXTENSION_FILE)
     files = [folder / EXTENSION_FILE, folder / PRESETS_FILE]
     for cid in ext["components"]:
@@ -110,6 +116,8 @@ def extension_digest(folder):
 def extension_dirs(root=ROOT):
     """{extension id: folder} for every extensions/<dir>/aether-extension.json, one level deep only."""
     found = {}
+    if (Path(root) / "extensions").is_symlink():
+        raise Invalid("symlink in extensions directory")
     for path in sorted(Path(root).glob(f"extensions/*/{EXTENSION_FILE}")):
         if path.is_symlink() or path.parent.is_symlink():
             raise Invalid(f"symlink in extension {path.parent.name}")
@@ -167,8 +175,7 @@ class Package:
             folder = extension_dirs(self.root).get(ext_id)
             if folder is None:
                 raise Invalid(f"unknown extension {ext_id!r}; expected extensions/<dir>/{EXTENSION_FILE}")
-        if folder.is_symlink() or (folder / EXTENSION_FILE).is_symlink():
-            raise Invalid(f"symlink in extension {folder.name}")
+        reject_extension_links(folder)
         x = load_json(folder / EXTENSION_FILE)
         eid = x.get("id", "")
         where = f"extension {eid}"
@@ -186,8 +193,8 @@ class Package:
             raise Invalid(f"{where}: needs requires.package, a components list and a kinds object")
         if (base["id"], base["version"]) != (self.manifest["id"], self.manifest["version"]):
             raise Invalid(f"{where} requires {base['id']}@{base['version']}, not {self.manifest['id']}@{self.manifest['version']}")
-        if base.get("digest") and base["digest"] != package_digest(self.root):
-            raise Invalid(f"{where} was written against package digest {base['digest']}")
+        if base.get("digest") != package_digest(self.root):
+            raise Invalid(f"{where} was written against package digest {base.get('digest')}")
         for dep in x["requires"].get("extensions", []):
             self.add_extension(f"{dep['id']}@{dep['version']}", _chain + (eid,))
         for kind in x.get("kinds", {}):
@@ -646,6 +653,12 @@ def lock(project, pkg, insts):
     out = {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
            "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
     named = project_extensions(project)
+    pending = list(named)
+    while pending:
+        for dep in pkg.extensions[pending.pop()]["manifest"]["requires"].get("extensions", []):
+            if dep["id"] not in named:
+                named[dep["id"]] = dep["version"]
+                pending.append(dep["id"])
     if named:  # only projects that opt in carry this key, so starter-only locks stay byte-identical
         out["extensions"] = {e: f"{e}@{v} {pkg.extensions[e]['digest']}" for e, v in sorted(named.items())}
     return out

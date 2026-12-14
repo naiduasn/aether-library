@@ -54,6 +54,10 @@ static void geometry() {
     CHECK(near(h.t, 4.55f, 1e-5f) && h.facing == 1.f && near(h.thickness, .9f, 1e-5f));
     CHECK(near(h.n.z, -1.f, 1e-6f) && near(simd::dot(h.n, h.tangent), 0.f, 1e-5f) && finite3(h.tangent));
     CHECK(h.part == 0.f && h.edge == 1e3f);  // one rib: no boundary
+    EllipsoidControls tiny = c;
+    tiny.radii_m = F3{.001f, .001f, .001f};
+    SurfaceHit bead = ellipsoid_hit(tiny, F3{0, 0, -10}, F3{0, 0, 1}, 0.f);
+    CHECK(near(bead.t, 9.999f, 1e-5f) && finite3(bead.n) && near(bead.n.z, -1.f, 1e-6f));
     // Miss keeps hit_miss() values.
     SurfaceHit miss = hit_miss();
     CHECK(same(ellipsoid_hit(c, F3{1, 0, -5}, F3{0, 0, 1}, 0.f), miss));
