@@ -1,0 +1,14 @@
+{
+  "seed_release": {
+    "preset":"valley",
+    "controls":{"origin_m":[-2,12,0], "release_s":1.25, "ramp_s":0.32, "transition_s":4},
+    "wind_mps":[[0.3,0,0.2],[1.6,0.18,-0.3]],
+    "subjects":[[91,-1]]
+  },
+  "firefly_gathering": {
+    "preset":"meadow",
+    "controls":{"origin_m":[0,1.2,0], "release_s":0.5, "gather_s":3.5, "join_s":3, "seed":729},
+    "wind_mps":[[0,0,0],[0.25,0,0.08]],
+    "subjects":[[73,12],[11,6],[32,7],[24,8],[92,11],[17,13],[67,16],[51,17],[104,18]]
+  }
+}

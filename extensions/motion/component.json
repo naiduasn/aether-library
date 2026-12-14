@@ -1,0 +1,43 @@
+{
+  "format": "aether.meadow-motion/0.1",
+  "id": "meadow.motion",
+  "version": "0.5.0",
+  "kind": "motion",
+  "summary": "Cued drift, autorotation, flutter, directed flight and contracting formations.",
+  "sources": ["performance.metal"],
+  "dependencies": [],
+  "optional_adapter": {"source":"wind_adapter.metal", "dependency":"wind.field@0.1.0", "entry":"meadow_motion::in_wind"},
+  "provides": ["drift", "spiral-descent", "flutter", "flight", "formation"],
+  "examples": "examples.json",
+  "requires": ["metal_stdlib", "meadow_motion::Controls generated in control order"],
+  "entry": "meadow_motion::evaluate",
+  "provenance": {"origin":"Original Aether Library implementation", "license":"unselected", "adaptations":[]},
+  "controls": [
+    {"name":"origin_m", "type":"float3", "unit":"m", "min":-1000, "max":1000, "default":[0,1,0]},
+    {"name":"seed", "type":"int", "unit":"key", "min":0, "max":2147483647, "default":17},
+    {"name":"release_s", "type":"float", "unit":"s", "min":0, "max":600, "default":0},
+    {"name":"ramp_s", "type":"float", "unit":"s", "min":0.05, "max":30, "default":0.5},
+    {"name":"transition_s", "type":"float", "unit":"s", "min":0.05, "max":120, "default":3},
+    {"name":"wind_gain", "type":"float", "unit":"ratio", "min":0, "max":2, "default":1},
+    {"name":"heading_rad", "type":"float", "unit":"rad", "min":-6.284, "max":6.284, "default":0},
+    {"name":"speed_mps", "type":"float", "unit":"m/s", "min":0, "max":30, "default":0},
+    {"name":"sink_mps", "type":"float", "unit":"m/s", "min":0, "max":10, "default":0},
+    {"name":"radius_m", "type":"float", "unit":"m", "min":0, "max":2, "default":0},
+    {"name":"spin_hz", "type":"float", "unit":"Hz", "min":-15, "max":15, "default":0},
+    {"name":"sway_m", "type":"float", "unit":"m", "min":0, "max":2, "default":0},
+    {"name":"sway_hz", "type":"float", "unit":"Hz", "min":0, "max":8, "default":0.6},
+    {"name":"flutter_rad", "type":"float", "unit":"rad", "min":0, "max":1.57, "default":0},
+    {"name":"flutter_hz", "type":"float", "unit":"Hz", "min":0, "max":30, "default":4},
+    {"name":"pitch_follow", "type":"float", "unit":"ratio", "min":0, "max":1, "default":0},
+    {"name":"gather_s", "type":"float", "unit":"s", "min":0, "max":600, "default":3},
+    {"name":"join_s", "type":"float", "unit":"s", "min":0.05, "max":120, "default":4},
+    {"name":"spread_m", "type":"float", "unit":"m", "min":0.01, "max":20, "default":1},
+    {"name":"spacing_m", "type":"float", "unit":"m", "min":0.01, "max":20, "default":0.3}
+  ],
+  "presets": {
+    "valley": {"sink_mps":0.68, "radius_m":0.037, "spin_hz":2.3, "flutter_rad":0.22, "flutter_hz":3.7},
+    "meadow": {"speed_mps":0.12, "wind_gain":0.15, "sway_m":0.08, "sway_hz":0.41, "flutter_rad":0.16, "flutter_hz":2.7, "pitch_follow":0.45, "spread_m":1.4, "spacing_m":0.32},
+    "petal": {"sink_mps":0.21, "sway_m":0.11, "sway_hz":0.78, "flutter_rad":0.85, "flutter_hz":1.5},
+    "crossing": {"speed_mps":3, "heading_rad":1.2, "pitch_follow":1, "sway_m":0.19, "flutter_rad":0.1}
+  }
+}
