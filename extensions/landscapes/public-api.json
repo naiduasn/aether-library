@@ -1,0 +1,38 @@
+{
+ "engine": {
+  "repository": "https://github.com/naiduasn/Aether",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+  "prelude": [
+   {
+    "path": "engine/base.metal",
+    "sha256": "5a523f816b6d10484f259451017b5d9c22cc988b8a808b2ea17f4362c5faa384",
+    "helpers": [
+     "noise",
+     "fb"
+    ]
+   },
+   {
+    "path": "engine/heightfield.metal",
+    "sha256": "e6484723078b5dd92f021fde900b16d0d1626cf8dcdc5aefccb0977dbbc172e7",
+    "helpers": [
+     "heightNormal",
+     "traceHeight"
+    ]
+   },
+   {
+    "path": "engine/atmosphere.metal",
+    "sha256": "7e80b993757500910e38930f44f68bf53213bb7c9e7889c61c89e2f89b2ee8b0",
+    "helpers": [
+     "planet",
+     "Air",
+     "integrateAir"
+    ]
+   }
+  ]
+ },
+ "sources": [
+  "terrain.metal",
+  "forest.metal",
+  "clouds.metal"
+ ]
+}
