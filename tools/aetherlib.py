@@ -20,6 +20,7 @@ import json
 import math
 from pathlib import Path
 import re
+import struct
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -715,6 +716,7 @@ def compose_metal(pkg, insts, world=None, cpu=None):
 
 # Connected projects: Director world v1, track actions and their CPU reference -----------------------
 
+DIRECTOR_CURVES = 1
 ACTIONS = {"settle", "ride", "turn", "skip", "release", "sink"}
 STEP_S = 1.e-3  # central-difference step for velocities at action boundaries, CPU and Metal alike
 # Metal's float constants from engine/base.metal, so the CPU reference uses the same numbers.
@@ -806,6 +808,65 @@ def _scene_pose(pos, fwd, roll):
     up = _cross(f, r)
     r = _add(_mul(r, math.cos(roll)), _mul(up, math.sin(roll)))
     return _pose(pos, r, _cross(f, r), f)
+
+
+def _check_curve(a, where):
+    """Check data consumed by both the CPU reference and Metal float literals."""
+    c = a["curve"]
+    vectors = ("p0", "p1", "v0", "v1")
+    if not isinstance(c, dict) or set(c) != {*vectors, "lift_m"}:
+        raise Invalid(f"{where}: curve needs exactly p0, p1, v0, v1 and lift_m")
+    if a["kind"] == "ride" or a.get("end_s") is None:
+        raise Invalid(f"{where}: curve needs a bounded non-ride action")
+
+    def scalar(x):
+        if type(x) not in (int, float) or not abs(x) <= 3.4028234663852886e38:
+            raise Invalid(f"{where}: curve values and times must be finite Metal floats")
+        return struct.unpack("f", struct.pack("f", x))[0]
+
+    for key in vectors:
+        v = c[key]
+        if not isinstance(v, list) or len(v) != 3:
+            raise Invalid(f"{where}: curve.{key} needs three numbers")
+        for x in v:
+            scalar(x)
+    scalar(c["lift_m"])
+    # A positive double interval can collapse to zero (or overflow) in the shader.
+    duration = scalar(a["end_s"]) - scalar(a.get("start_s"))
+    if scalar(duration) < 2.0 ** -126:
+        raise Invalid(f"{where}: curve needs a positive normal float duration")
+
+
+def _curve_blend(entry, target, u, pos):
+    # Opposed frames can cancel at the midpoint. Never normalize a zero axis.
+    w = _smooth(u)
+    fwd = _mix(entry["fwd"], target["fwd"], w)
+    up = _mix(entry["up"], target["up"], w)
+    right = _cross(up, fwd)
+    if _dot(right, right) < 1.e-12:
+        return dict(entry, pos=pos)
+    return _frame(pos, fwd, up)
+
+
+def _curve_pose(c, kind, entry, target, s, end, t):
+    u, D = _u(s, end, t), end - s
+    args = c["p0"], c["v0"], c["p1"], c["v1"], u, D
+    pos = _hermite(*args)
+    pos[1] += 16 * c["lift_m"] * u * u * (1 - u) ** 2
+    if kind == "settle":
+        return target if t >= end else _curve_blend(entry, target, u, pos)
+    if kind != "turn":
+        return dict(entry, pos=pos)
+    if t >= end:
+        v = c["v1"]
+        pos = _add(c["p1"], _mul(v, t - end))
+    else:
+        v = _hermite(*args, velocity=True)
+        v[1] += 32 * c["lift_m"] * u * (1 - u) * (1 - 2 * u) / D
+    if _dot(v, v) < 1.e-12 or v[0] ** 2 + v[2] ** 2 < 1.e-12 * _dot(v, v):
+        return dict(entry, pos=pos)
+    heading = _frame(pos, v, [0., 1., 0.])
+    return heading if t >= end else _curve_blend(entry, heading, u, pos)
 
 
 def check_world(project, world):
@@ -974,6 +1035,8 @@ class _Cpu:
             if not isinstance(a, dict) or a.get("kind") not in ACTIONS:
                 raise Invalid(f"{where}: kind must be one of {sorted(ACTIONS)}")
             s, e = a.get("start_s"), a.get("end_s")
+            if "curve" in a:
+                _check_curve(a, where)
             for x in (s, e):
                 if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x)):
                     raise Invalid(f"{where}: times must be finite seconds")
@@ -1012,7 +1075,11 @@ class _Cpu:
             prev = actions[k - 1] if k else None
             # A clamped predecessor is stationary beyond its end. Sampling
             # across that boundary would halve the incoming velocity.
-            if prev and prev["end_s"] == s and prev["kind"] in ("release", "sink"):
+            if "curve" in actions[k]:
+                v = actions[k]["curve"]["v0"]
+            elif prev and "curve" in prev and prev["end_s"] == s:
+                v = prev["curve"]["v1"]
+            elif prev and prev["end_s"] == s and prev["kind"] in ("release", "sink"):
                 v = prev["velocity_mps"]
             elif prev and prev["end_s"] == s and prev["kind"] in ("ride", "skip"):
                 h = min(STEP_S, s - prev["start_s"])
@@ -1048,6 +1115,9 @@ class _Cpu:
         if kind == "ride":
             return self.anchor(a["target"], t if end is None or t < end else end)
         e, ve = self.entry(motion, k)
+        if "curve" in a:
+            target = self.anchor(a["target"], t) if kind == "settle" else None
+            return _curve_pose(a["curve"], kind, e, target, s, end, t)
         if kind == "settle":
             target = self.anchor(a["target"], t)
             if t >= end:
@@ -1120,6 +1190,47 @@ def _f3(v):
     return f"float3({', '.join(repr(float(x)) for x in v)})"
 
 
+# Curved actions (opt-in): emitted only when some action carries a curve, so uncurved scenes keep their bytes.
+# Explicit cubic Hermite p0 -> p1 over clamped u, D = end - start, plus a lift bump 16 * lift_m * u^2 (1 - u)^2 on y.
+TRACK_CURVE_METAL = """
+float3 track_curve_pos(float3 p0, float3 v0, float3 p1, float3 v1, float lift, float s, float end, float t) {
+    float u = track_u(s, end, t);
+    return track_hermite(p0, v0, p1, v1, u, end - s) + float3(0, 16. * lift * sq(u * (1. - u)), 0);
+}
+// skip, sink, release: entry axes, curve position, p1 after end.
+Pose track_curve_hold(Pose e, float3 p0, float3 v0, float3 p1, float3 v1, float lift, float s, float end, float t) {
+    e.pos = track_curve_pos(p0, v0, p1, v1, lift, s, end, t);
+    return e;
+}
+Pose track_curve_blend(Pose e, Pose target, float u, float3 pos) {
+    float w = track_smooth(u);
+    float3 fwd = mix(e.fwd, target.fwd, w), up = mix(e.up, target.up, w);
+    float3 right = cross(up, fwd);
+    if (dot(right, right) < 1.e-12) {
+        e.pos = pos;
+        return e;
+    }
+    return track_frame(pos, fwd, up);
+}
+// settle: entry axes blend to the live target's, as track_settle; the caller rides the target after end.
+Pose track_curve_settle(Pose e, Pose target, float3 p0, float3 v0, float3 p1, float3 v1, float lift, float s, float end, float t) {
+    return track_curve_blend(e, target, track_u(s, end, t), track_curve_pos(p0, v0, p1, v1, lift, s, end, t));
+}
+// turn: heading along the exact derivative, lift included, blended from the entry as track_turn; coasts at v1 after end.
+Pose track_curve_turn(Pose e, float3 p0, float3 v0, float3 p1, float3 v1, float lift, float s, float end, float t) {
+    float u = track_u(s, end, t), D = end - s;
+    float3 pos = t >= end ? p1 + v1 * (t - end) : track_curve_pos(p0, v0, p1, v1, lift, s, end, t);
+    float3 v = t >= end ? v1 : track_hermite_velocity(p0, v0, p1, v1, u, D) +
+                                   float3(0, 32. * lift * u * (1. - u) * (1. - 2. * u) / D, 0);
+    if (dot(v, v) < 1.e-12 || dot(v.xz, v.xz) < 1.e-12 * dot(v, v)) {  // stationary or vertical
+        e.pos = pos;
+        return e;
+    }
+    return t >= end ? track_heading(pos, v) : track_curve_blend(e, track_heading(pos, v), u, pos);
+}
+"""
+
+
 def compose_tracks(cpu, tracks, pose_call):
     """One Metal function per tracked motion. Entry states, turn and skip end points are literal values from
     the CPU reference, so both agree at every boundary; moving targets are evaluated at shutter time."""
@@ -1141,6 +1252,8 @@ def compose_tracks(cpu, tracks, pose_call):
         visit(motion)
 
     out = ["\n// Director tracks (world v1)\n"]
+    if any("curve" in a for m in order for a in cpu.actions(m)):
+        out.append(TRACK_CURVE_METAL)
     for motion in order:
         acts = cpu.actions(motion)
         lines = [f"Pose track_{motion}(float t) {{",
@@ -1159,7 +1272,15 @@ def compose_tracks(cpu, tracks, pose_call):
             else:
                 e, ve = cpu.entry(motion, k)
                 E = f"track_pose({_f3(e['pos'])}, {_f3(e['right'])}, {_f3(e['up'])}, {_f3(e['fwd'])})"
-                if kind == "settle":
+                c = a.get("curve")  # checked by _check_curve: a dict on a bounded non-ride action
+                if c:
+                    C = (f"{_f3(c['p0'])}, {_f3(c['v0'])}, {_f3(c['p1'])}, {_f3(c['v1'])}, {float(c['lift_m'])!r}, "
+                         f"{s!r}, {float(end)!r}, t")
+                if c and kind == "settle":
+                    expr = f"t < {float(end)!r} ? track_curve_settle({E}, {target('t')}, {C}) : {target('t')}"
+                elif c:
+                    expr = f"track_curve_{'turn' if kind == 'turn' else 'hold'}({E}, {C})"
+                elif kind == "settle":
                     expr = (f"t < {float(end)!r} ? track_settle({E}, {_f3(ve)}, {target('t')}, {s!r}, {float(end)!r}, "
                             f"{float(a.get('height_m', 0))!r}, t) : {target('t')}")
                 elif kind == "turn":
