@@ -161,7 +161,7 @@ class Invalids(unittest.TestCase):
         p = copy.deepcopy(self.project)
         instance(p, "fireflies")["controls"].update(controls)
         with self.assertRaisesRegex(Invalid, pattern):
-            fireflies.resolve(p, self.pkg)
+            lib.compose(p, self.pkg)
 
     def test_rules(self):
         self.reject("release_s must follow lock_s", release_s=10.0)

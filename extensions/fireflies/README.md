@@ -11,7 +11,7 @@ It lives outside the starter package and loads through the shared L0.5A loader (
 | [components/hover.motion](components/hover.motion) | Movement only: bounded wander around stable homes. Can be replaced by any motion. |
 | [presets.json](presets.json) | `firefly.last-firefly`, `firefly.one-wish`, `firefly.free-twinkle`, `hover.meadow`, `hover.valley`. |
 | [examples/](examples) | *The Last Firefly* and *One Wish*: full scenes with light, camera and hit/0.1 geometry, cued and locked. |
-| [fireflies.py](fireflies.py) | The emitter's cross-control rules on top of the shared check, and generated controls for the CPU and compile checks. |
+| [fireflies.py](fireflies.py) | Preset checks using the shared resolver’s emitter rules, and generated controls for the CPU and compile checks. |
 | [check/](check) | Offline Metal compile of the sources and of both composed examples, and a CPU build of the same `.metal` sources through Apple `simd` with assertions. |
 | [test_fireflies.py](test_fireflies.py) | Serial tests that render nothing. |
 

@@ -28,25 +28,8 @@ def digest():
     return aetherlib.extension_digest(HERE)
 
 
-def rules(component_id, v, where):
-    """Cross-control rules the per-control ranges cannot express."""
-    if component_id != "firefly.emitter":
-        return
-    if v["release_s"] <= v["lock_s"]:
-        raise Invalid(f"{where}: release_s must follow lock_s")
-    if v["lock_ramp_s"] < 2 * v["period_s"]:
-        raise Invalid(f"{where}: lock_ramp_s must be at least 2 period_s, or a catching-up phase could run backward")
-    if v["flash_s"] > 0.8 * v["period_s"]:
-        raise Invalid(f"{where}: flash_s must be at most 0.8 period_s")
-    if v["light_count"] > v["count"]:
-        raise Invalid(f"{where}: light_count cannot exceed count")
-
-
-def resolve(project, pkg):
-    insts = aetherlib.resolve(project, pkg)
-    for iid, x in insts.items():
-        rules(x["component"]["id"], x["controls"], iid)
-    return insts
+rules = aetherlib.check_emitter
+resolve = aetherlib.resolve
 
 
 def check(pkg=None):
