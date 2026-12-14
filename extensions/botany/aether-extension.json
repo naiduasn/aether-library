@@ -1,0 +1,31 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.botany",
+ "version": "0.5.0",
+ "summary": "Rooted grass, leaves, samaras and daisies with thin botanical shading.",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": [
+   {
+    "id": "aether.interface",
+    "version": "0.1.0"
+   }
+  ]
+ },
+ "components": [
+  "botany.interface",
+  "botany.geometry",
+  "botany.shading",
+  "botany.motion"
+ ],
+ "presets": "presets.json",
+ "kinds": {},
+ "license": {
+  "status": "unselected",
+  "notes": "Native code only. No outside code is included."
+ }
+}

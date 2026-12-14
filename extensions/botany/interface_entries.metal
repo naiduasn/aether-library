@@ -14,7 +14,7 @@ struct BotanyFinishControls {
 #endif
 
 inline botany::Plant botany_plant_value(constant BotanyPlantControls& c) {
-    return botany::Plant{c.species,c.quality,c.seed,c.length_m,c.width_m,c.curl_rad,c.compliance};
+    return botany::Plant{c.species,c.quality,c.seed,c.length_m,min(c.width_m,.75f*c.length_m),c.curl_rad,c.compliance};
 }
 
 inline float botany_plant_bound(constant BotanyPlantControls& c) {

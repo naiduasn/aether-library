@@ -1,0 +1,49 @@
+{
+ "format": "aether.component/0.1",
+ "id": "botany.interface",
+ "version": "0.5.0",
+ "kind": "interface",
+ "summary": "Shared botanical patch, intersection and palette functions.",
+ "symbol": "botany",
+ "sources": [
+  "botany.metal",
+  "appearance.metal",
+  "hit_adapter.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "hit.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "botanical-patches"
+ ],
+ "attach": {},
+ "controls": [],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": []
+ },
+ "preview_cost": {
+  "status": "not-applicable"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Original L0.5C code. Discovery inventory and references in Botany README.",
+  "history": [
+   {
+    "version": "0.5.0",
+    "change": "Register with hit/0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:b182b4053f3148b7fbda8692f5ab79ac5cecdbee24834be6edf90b0160dc7440"
+}

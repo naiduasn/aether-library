@@ -1,0 +1,100 @@
+{
+ "format": "aether.component/0.1",
+ "id": "botany.motion",
+ "version": "0.5.0",
+ "kind": "motion",
+ "summary": "Fixed upright pose at a plant pivot in world metres.",
+ "symbol": "botany_root",
+ "sources": [
+  "root.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "fixed-pose"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "root_m",
+   "type": "float3",
+   "unit": "m",
+   "min": -10000,
+   "max": 10000,
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "description": "World position of the stem base or nut centre."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "root",
+    "component": "botany.motion@0.5.0"
+   },
+   {
+    "id": "green",
+    "component": "botany.shading@0.5.0"
+   },
+   {
+    "id": "blade",
+    "component": "botany.geometry@0.5.0",
+    "attach": {
+     "material": "green",
+     "motion": "root"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "controls": {
+     "distance_m": 0.4,
+     "height_m": 0.09,
+     "look_offset": [
+      0,
+      0.09,
+      0
+     ],
+     "focal": 1.4,
+     "sway_rad": 0
+    },
+    "attach": {
+     "target": "blade"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Original L0.5C code. Discovery inventory and references in Botany README.",
+  "history": [
+   {
+    "version": "0.5.0",
+    "change": "Register with hit/0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:85f4ad60173efcd1ca0ab22fad4788562cfb13c6c75defdc1badfb9dc01341ac"
+}
