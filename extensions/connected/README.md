@@ -107,7 +107,7 @@ These checks wait for the coordinator's sequential pass after the related PRs me
 
 Known limits:
 
-- Keep connected projects with their pinned checkouts. Offline preservation cannot reconstruct a Director world yet, so it refuses to pin, pack or restore these projects.
+- Preservation pins, packs and restores connected projects only with an explicitly supplied, clean Aether checkout at the project's engine commit. It recomputes the world from the project and pinned packages. See [preservation](../../preservation/README.md#connected-projects-opt-in-director). Without that checkout it refuses them.
 - `deck` is placed for the default hull proportions.
 - Frames blend by normalized lerp, which is not suitable for a half turn.
 - The surface normal for a surface target uses a 5 cm difference.
