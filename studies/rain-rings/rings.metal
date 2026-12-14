@@ -48,6 +48,12 @@ inline float2 rrImpact(float2 p, float2 centre, float birth, float strength, flo
     return d / max(r, .01f) * (strength * fade * band * (.123f * wave / (1.f + 3.7f * age) + .43f * splash));
 }
 
+// Give each slot and candidate a distinct key without aliasing neighbouring cells.
+inline float3 rrKey(float2 cell, float slot, int candidate, float seed) {
+    return float3(cell.x, cell.y, slot * float(RR_MAX_PER_CELL) + float(candidate))
+         + float3(7.13f, 3.71f, 1.37f) * seed;
+}
+
 // Scattered rain. Drop rate is decided at each drop's birth, so rings already on the water
 // finish naturally when the rain stops.
 struct RrRain {
@@ -73,9 +79,11 @@ inline float2 rrRain(float2 p, RrRain rain, float time, float footprint) {
                 for (int k = 0; k < RR_MAX_PER_CELL; k++) {
                     float2 cell = home + float2(float(i), float(j));
                     float s = now + float(slot);
-                    float3 key = float3(cell.x + 17.f * float(k), cell.y + rain.seed, s);
+                    float3 key = rrKey(cell, s, k, rain.seed);
                     float birth = (s + rrHash(key)) * RR_LIFE;
-                    float ramp = smoothstep(rain.rampFrom, rain.rampTo, birth);
+                    float ramp = rain.rampTo > rain.rampFrom
+                        ? smoothstep(rain.rampFrom, rain.rampTo, birth)
+                        : (birth >= rain.rampFrom ? 1.f : 0.f);
                     float rate = rain.rateFrom + (rain.rateTo - rain.rateFrom) * ramp;
                     float expected = rate * RR_CELL * RR_CELL * RR_LIFE / float(RR_MAX_PER_CELL);
                     if (rrHash(key + float3(.37f, 5.1f, 2.9f)) >= expected)

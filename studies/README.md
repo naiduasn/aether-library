@@ -13,14 +13,14 @@ Each file is standalone Metal and needs no other file. The names use an `rr` or 
 
 **Rain rings**
 
-- Inputs: position on the water plane in metres, film time in seconds for the current shutter sample, and pixel footprint in metres. A single drop also takes a centre, a birth time and a strength. Director resolves a cue to the birth time. Scattered rain takes `RrRain`, which holds a rate ramp in drops/m²/s, a strength and a seed.
+- Inputs: position on the water plane in metres, film time in seconds for the current shutter sample, and pixel footprint in metres. A single drop also takes a centre, a birth time and a strength. Director resolves a cue to the birth time. Equal ramp endpoints stop or start rain immediately. Scattered rain takes `RrRain`, which holds a rate ramp in drops/m²/s, a strength and a seed.
 - Output: surface slope `(dh/dx, dh/dz)`. The host adds it to its own water normal (`normalize(float3(-s.x, 1, -s.y))`) and keeps its own reflection, refraction and lighting.
 - Time: the function is pure, with no loop or state. A seek backward returns the same frame, and each shutter sample sees its own time.
 - Cost: `rrRain` makes at most 72 hash tests and `rrImpact` calls per sample. It returns immediately when the footprint exceeds about 2.5 cm, where the rings could no longer be resolved.
 
 **Paper crease**
 
-- Geometry: `pcSector` intersects a ray with one bent strip of the sheet in the host's fold frame (x, y cross-section, z along the crease). Inputs are the origin, axis, neutral radius, angle, half thickness and half width, all in metres. It returns the nearer of the new hit and the caller's previous best hit. `pcHingeRadius` holds the arc length constant while the fold angle changes. The host keeps its own flat panels.
+- Geometry: `pcSector` intersects a ray with one bent strip of the sheet in the host's fold frame (x, y cross-section, z along the crease). Inputs are the origin, axis, neutral radius, angle, half thickness and half width, all in metres. It returns the nearer of the new hit and the caller's previous best hit. `pcHingeRadius` holds the arc length constant while the fold angle changes. Split turns over 180 degrees into multiple sectors. The host keeps its own flat panels.
 - Material: `pcCrease` takes the arc coordinate, the depth through the sheet, a cut flag, the stressed band and the pixel footprint. It returns `coat` (intact coating), `albedo` (a multiplier), `bump` (normal tilt along s and z) and `ply` (the dark core line on a cut). Paper colours and lighting stay with the host material.
 - Units: 10 upstream units per metre. The upstream sheet becomes 18.4 cm long and 1.7 mm thick, and fibre detail scales with it. The host may pass scaled coordinates for another sheet.
 
@@ -50,7 +50,7 @@ Run this only after the L0.1 and L0.2 PRs are complete, as part of the coordinat
 
 ## Deferred and not verified
 
-- **Metal compile:** not run here. The Metal Toolchain is not installed on this machine, and installing it was out of scope. The C++ compile covers the logic but not Metal-specific rules such as address spaces and fast-math.
+- Both studies passed the offline Metal 3.0 compile with warnings treated as errors during PR review.
 - **GPU parity:** CPU results may differ slightly from GPU results under Metal fast-math (`fract` of large hash inputs). This is unchecked.
 - **Comparison steps 1–6:** all deferred until after the PRs, under the hard hold on rendering, GPU work and performance tests.
 - **Matching the upstream look:** not checked. The crease noise intentionally differs because the hash was replaced.

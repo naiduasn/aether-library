@@ -53,8 +53,15 @@ static void rings() {
         for (int j = 0; j < 40; j++) {
             simd::float2 q = {i * .023f - .4f, j * .023f - .4f};
             float t = 2.f * RR_LIFE;
-            jump = std::fmax(jump, length(rrRain(q, rain, t - 1e-4f, .0005f) - rrRain(q, rain, t + 1e-4f, .0005f)));
-            step = std::fmax(step, length(rrRain(q, rain, t + .3f, .0005f) - rrRain(q, rain, t + .3002f, .0005f)));
+            // Compare equal intervals immediately before, across and after the boundary.
+            // A different storm 300 ms later has an unrelated number of active drops.
+            auto sample = [&](float dt) { return rrRain(q, rain, t + dt, .0005f); };
+            auto left = sample(-1e-4f), right = sample(1e-4f);
+            float crossing = length(left - right);
+            float adjacent = std::fmax(length(left - sample(-3e-4f)), length(right - sample(3e-4f)));
+            CHECK(crossing <= 1.1f * adjacent + 1e-6f);
+            jump = std::fmax(jump, crossing);
+            step = std::fmax(step, adjacent);
             float m = length(rrRain(q, rain, 2.5f, .0005f));
             alive += m > 0.f;
             // Rain stops at 6 s; every ring is gone one lifetime later.
@@ -69,6 +76,11 @@ static void rings() {
         diff += length(rrRain(q, rain, 2.5f, .0005f) - rrRain(q, rain, 5.5f, .0005f));
     }
     CHECK(diff > 0.f);
+    CHECK(length(rrKey(c, 1, 1, 3) - rrKey(simd::float2{17, 0}, 1, 0, 3)) > 0.f);
+    CHECK(length(rrKey(c, 1, 0, 4) - rrKey(simd::float2{0, 1}, 1, 0, 3)) > 0.f);
+    RrRain abrupt = {12.f, 0.f, 3.f, 3.f, 1.f, 2.f};
+    CHECK(length(rrRain(c, abrupt, 2.5f, .0005f)) > 0.f);
+    CHECK(length(rrRain(c, abrupt, 3.f + RR_LIFE, .0005f)) == 0.f);
     std::printf("rings: front %.4f m at 0.5 s, peak slope %.3f, boundary jump %.2e vs interior step %.2e, %d/1600 pixels disturbed\n",
                 at, best, jump, step, alive);
 }
@@ -84,6 +96,8 @@ static void crease() {
     PcHit h = hit(simd::float3{0, .1f, 0}, simd::float3{0, -1, 0});
     CHECK(near(h.t, .1f - H, 1e-6f) && near(h.s, .2f, 1e-6f) && near(h.depth, H, 1e-9f) && !h.cut);
     CHECK(near(h.n.y, 1.f, 1e-5f));
+    PcHit parallel = hit(simd::float3{0, .1f, -W}, simd::float3{0, -1, 0});
+    CHECK(!parallel.cut && near(parallel.t, h.t, 1e-6f));
     // Off-centre ray: arc position grows with the angle.
     float x = .005f, y = -R + std::sqrt((R + H) * (R + H) - x * x);
     h = hit(simd::float3{x, .1f, 0}, simd::float3{0, -1, 0});

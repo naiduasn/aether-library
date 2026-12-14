@@ -39,6 +39,7 @@ inline PcHit pcMiss() {
 // Sector starts at origin heading along axis and curves towards -perp (perp = (-axis.y, axis.x),
 // so to the right of axis) through span radians at neutral radius R, as upstream.
 // halfThick is half the sheet thickness, halfWidth half the extent along z.
+// Split bends greater than pi radians into multiple sectors.
 // Returns the nearer of best and this sector.
 inline PcHit pcSector(float3 o, float3 d, float2 origin, float2 axis, float R, float span,
                       float sStart, float halfThick, float halfWidth, PcHit best) {
@@ -47,14 +48,16 @@ inline PcHit pcSector(float3 o, float3 d, float2 origin, float2 axis, float R, f
     float2 p = float2(dot(rel, axis), dot(rel, v) + R);  // relative to the bend centre
     float2 r = float2(dot(float2(d.x, d.y), axis), dot(float2(d.x, d.y), v));
     // Exposed cut at the end facing the ray.
-    float zFace = d.z < 0.f ? halfWidth : -halfWidth;
-    float zt = (zFace - o.z) / d.z;
-    float2 q = p + zt * r;
-    float a = atan2(q.x, q.y);
-    float depth = length(q) - R;
-    if (zt > 0.f && zt < best.t && abs(depth) <= halfThick && a >= 0.f && a <= span) {
-        best.t = zt; best.s = sStart + R * a; best.depth = depth;
-        best.n = float3(0.f, 0.f, sign(zFace)); best.cut = true;
+    if (abs(d.z) > 0.f) {
+        float zFace = d.z < 0.f ? halfWidth : -halfWidth;
+        float zt = (zFace - o.z) / d.z;
+        float2 q = p + zt * r;
+        float a = atan2(q.x, q.y);
+        float depth = length(q) - R;
+        if (zt > 0.f && zt < best.t && abs(depth) <= halfThick && a >= 0.f && a <= span) {
+            best.t = zt; best.s = sStart + R * a; best.depth = depth;
+            best.n = float3(0.f, 0.f, sign(zFace)); best.cut = true;
+        }
     }
     float b = dot(p, r), k = dot(r, r);
     for (int i = 0; i < 2; i++) {
@@ -67,8 +70,8 @@ inline PcHit pcSector(float3 o, float3 d, float2 origin, float2 axis, float R, f
             float t = (-b + (j == 0 ? -1.f : 1.f) * sqrt(det)) / k;
             if (t <= 0.f || t >= best.t || abs(o.z + t * d.z) > halfWidth)
                 continue;
-            q = p + t * r;
-            a = atan2(q.x, q.y);
+            float2 q = p + t * r;
+            float a = atan2(q.x, q.y);
             if (a < 0.f || a > span)
                 continue;
             float2 radial = (axis * q.x + v * q.y) * (side / rad);
