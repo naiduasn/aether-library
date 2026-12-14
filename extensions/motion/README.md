@@ -2,8 +2,37 @@
 
 Opt-in Metal performance for a solo subject or a group of up to 25. The local
 [description](component.json) lists controls in ABI order, bounds, defaults and
-presets. No geometry, light, colour, sound, scene hooks or starter dependencies.
-This folder does not register anything with the starter composer or catalog.
+presets. No geometry, light, colour or sound.
+
+## Loader registration (aether.motion@0.1.0)
+
+[aether-extension.json](aether-extension.json) registers `meadow.motion@0.5.0` as a
+starter `motion` component (symbol `meadow_flight`), so it drives any shape or
+`aether.interface` geometry. It requires `aether.wind@0.1.0`. Presets are
+`meadow.valley`, `meadow.meadow`, `meadow.petal` and `meadow.crossing`.
+`python3 -B bind.py export` derives [presets.json](presets.json) and
+[components/meadow.motion/](components/meadow.motion) from component.json:
+`controls.metal` is the generated `meadow_motion::Controls`, and
+`performance.metal` and `wind_adapter.metal` are byte copies of the root files,
+which stay the standalone sources. Loader controls add `subject`, `slot`,
+`wind_start_mps` and `wind_end_mps`; `entries.metal` maps them to `evaluate()`
+and returns a starter `Pose`.
+
+- `meadow_flight_motion(c, t)` is what the composer calls today: the two fixed
+  wind samples from the controls.
+- `meadow_flight_in_wind(c, t, constant WindFieldControls& w)` samples a
+  composed `wind.field` instance through `wind_field_view(w)`.
+- The optional `wind` attach slot names the scene's wind. Examples bake
+  `wind_start_mps`/`wind_end_mps` from it; `test_loader.py` checks the baked
+  values equal the attached field's samples and that `in_wind` equals
+  `evaluate()` with them, bit for bit. The composer does not yet pass attached
+  wind to motion entries, so `meadow_flight_in_wind` waits for that hook.
+- Loader checks do not run `bind.resolve`'s group rules (gather after release,
+  contracting grid, envelope spacing); `test_loader.py` runs them on the examples.
+
+[examples/](examples) holds two pinned loader projects: *Released in the Gust*
+(a petal-preset glider in `wind.dandelion-gust`) and *Gathering Pair* (two
+gliders closing a formation in `wind.still-night`).
 
 ## Use
 
@@ -64,16 +93,17 @@ Optional [wind_adapter.metal](wind_adapter.metal) adds
 Append after both the fragment and L0.5B's wind_velocity with default constant
 WindControls. It samples the fixed origin at release and at the end of the
 transition. Short gusts and spatial variation along the path can be missed.
-The adapter is isolated from standalone builds. Recheck the merged wind API
-and validate field bounds before adoption. Bind the local Sample to the
-shared pose and register through L0.5A only after confirming its final schema.
-No other checkout is required.
+The adapter is isolated from standalone builds; the loader component uses it
+against the real `wind.field`.
 
 ## Verification and origin
 
 ```sh
 python3 -B test_motion.py
 python3 -B bind.py | xcrun -sdk macosx metal -x metal -c -o /dev/null -
+# loader tests: temp copy of the PR #9 loader tree + PR #8 wind + this folder (defaults: this checkout once merged)
+AETHER_LOADER_ROOT=/path/to/library-l05a-interface AETHER_WIND_EXT=/path/to/library-l05b-wind/extensions/wind \
+  python3 -B -m unittest discover -s extensions/motion
 ```
 
 The serial macOS test compiles the emitted source with Clang and Apple CPU SIMD,

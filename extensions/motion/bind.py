@@ -97,6 +97,76 @@ def examples():
                    f"{subject}u, {slot}, t, {winds});\n}}")
 
 
+# Shared loader (aether.extension/0.1) view. component.json and the root .metal files stay the source
+# of truth; `python3 -B bind.py export` derives presets.json and components/meadow.motion/ from them
+# (the loader reads Metal only from a component folder). test_loader.py fails if they drift.
+COMPONENT = ROOT / "components" / "meadow.motion"
+COPIED = ("performance.metal", "wind_adapter.metal")
+LOADER_EXTRA = [
+    {"name": "subject", "type": "int", "unit": "id", "min": 0, "max": 2147483647, "default": 0,
+     "description": "Persistent subject identity; with seed it sets the phase. Keep it across edits."},
+    {"name": "slot", "type": "int", "unit": "cell", "min": -1, "max": 24, "default": -1,
+     "description": "-1 solo, otherwise a persistent cell of the 5x5 formation centred on 12."},
+    {"name": "wind_start_mps", "type": "float3", "unit": "m/s", "min": -50, "max": 50, "default": [0, 0, 0],
+     "description": "Wind at release, used when no wind is bound. tools bake it from an attached wind."},
+    {"name": "wind_end_mps", "type": "float3", "unit": "m/s", "min": -50, "max": 50, "default": [0, 0, 0],
+     "description": "Wind after ramp_s + transition_s, used when no wind is bound."},
+]
+PRESET_SUMMARIES = {
+    "valley": "Samara: sinks at 0.68 m/s while autorotating at 2.3 Hz on a 3.7 cm orbit.",
+    "meadow": "Firefly hover: slow forward travel, soft sway, light wind follow; a group gathers to 0.32 m.",
+    "petal": "Petal fall: slow sink with wide flutter and sway.",
+    "crossing": "Directed flight at 3 m/s with pitch following the climb.",
+}
+LOADER_SCENE = {"duration_s": 6, "instances": [
+    {"id": "sun", "component": "sunlight.light@0.1.0", "preset": "sunlight.dawn-glow"},
+    {"id": "air", "component": "wind.field@0.1.0", "preset": "wind.dandelion-gust"},
+    {"id": "paper", "component": "paper.material@0.1.0", "preset": "paper.windward-cream"},
+    {"id": "drift", "component": "meadow.motion@0.5.0", "preset": "meadow.petal",
+     "controls": {"origin_m": [0, 2, 0], "release_s": 1}, "attach": {"wind": "air"}},
+    {"id": "glider", "component": "glider.shape@0.1.0", "preset": "glider.windward",
+     "attach": {"material": "paper", "motion": "drift"}},
+    {"id": "camera", "component": "camera.rig@0.1.0", "attach": {"target": "glider"}}]}
+
+
+def loader_component(digest):
+    c = {"format": "aether.component/0.1", "id": SPEC["id"], "version": SPEC["version"], "kind": "motion",
+         "summary": SPEC["summary"], "symbol": "meadow_flight",
+         "sources": ["controls.metal", *COPIED, "entries.metal"],
+         "dependencies": [{"id": "scene.interface", "version": "0.1.0"}, {"id": "wind.field", "version": "0.1.0"}],
+         "engine_helpers": [], "provides": SPEC["provides"],
+         "attach": {"wind": {"kind": "wind", "optional": True}},
+         "controls": SPEC["controls"] + LOADER_EXTRA, "test_scene": LOADER_SCENE,
+         "preview_cost": {"status": "pending", "reason": "No GPU timing during L0.5."},
+         "provenance": {"origin": "native", "sources": [], "modifications": [], "notes": SPEC["provenance"]["origin"],
+                        "history": [{"version": SPEC["version"], "change": "First loader registration for L0.5."}]},
+         "license": {"status": SPEC["provenance"]["license"], "notices": []}}
+    c["digest"] = digest(COMPONENT, c)
+    return c
+
+
+def loader_presets():
+    return {"format": "aether.presets/0.1", "presets": [
+        {"id": f"meadow.{name}", "component": SPEC["id"], "version": SPEC["version"],
+         "summary": PRESET_SUMMARIES[name], "controls": values} for name, values in SPEC["presets"].items()]}
+
+
+def export(digest):
+    COMPONENT.mkdir(parents=True, exist_ok=True)
+    (COMPONENT / "controls.metal").write_text(fragment().split("};\n}\n")[0] + "};\n}\n")
+    for name in COPIED:
+        (COMPONENT / name).write_text((ROOT / name).read_text())
+    dump = lambda obj: json.dumps(obj, indent=1, ensure_ascii=False) + "\n"
+    (ROOT / "presets.json").write_text(dump(loader_presets()))
+    (COMPONENT / "component.json").write_text(dump(loader_component(digest)))
+
+
 if __name__ == "__main__":
-    print("#include <metal_stdlib>\nusing namespace metal;")
-    print(*examples(), sep="\n")
+    import sys
+    if sys.argv[1:] == ["export"]:  # needs the starter's tools/aetherlib.py for the digest rule
+        sys.path.insert(0, str(ROOT.parents[1] / "tools"))
+        import aetherlib
+        export(aetherlib.component_digest)
+    else:
+        print("#include <metal_stdlib>\nusing namespace metal;")
+        print(*examples(), sep="\n")
