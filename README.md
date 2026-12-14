@@ -84,3 +84,15 @@ Loading runs `tools/aetherlib.py` from this repository over the package: every m
 ## L0.5 · Opt-in extensions
 
 Extensions live in `extensions/<dir>/`. Each holds an `aether-extension.json`, its presets and components, and its own examples and tests. An extension adds components, presets and kinds on top of the starter. It never edits the starter or changes its digest. A project opts in by listing `"extensions": ["id@version"]`, and its lock then pins each extension digest. The loader reads only data from an extension and never runs its Python. [extensions/interface](extensions/interface/README.md) defines the shared geometry and shading contract `hit/0.1` and the conventions every L0.5 extension follows.
+
+## L0.6 · Wind and Water
+
+[extensions/connected](extensions/connected/README.md) (`aether.connected` 0.1.0) composes shots that Aether's Director schedules. A project with a `connected` block needs a Director world v1 and is never composed as a legacy project. The extension adds:
+
+- a seed settling onto a moving boat and riding it;
+- a pebble skipping with rings and taps tied to each contact;
+- a glider turning toward a chosen group of lights;
+- plants bending in a shared gust;
+- glow sized from the real render width.
+
+*The Last Ferry*, *Skipping Stones* and *The Signal* are editable examples. Each one's revision is a project edit only. Legacy projects compose byte for byte as before.

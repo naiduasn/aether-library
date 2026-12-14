@@ -1,0 +1,73 @@
+{
+ "version": 1,
+ "width": 960,
+ "tracks": {
+  "glide": [
+   {
+    "kind": "turn",
+    "start_s": 0.5,
+    "end_s": 5.0,
+    "target": {
+     "instance": "fork_point",
+     "anchor": "origin",
+     "offset": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "speed_mps": 1.1
+   },
+   {
+    "kind": "turn",
+    "start_s": 5.0,
+    "end_s": 8.5,
+    "target": {
+     "instance": "left_flies",
+     "anchor": "center",
+     "offset": [
+      0.0,
+      0.35,
+      0.0
+     ]
+    }
+   }
+  ]
+ },
+ "contacts": {},
+ "order": [
+  "breeze",
+  "chime",
+  "fork_point",
+  "paper",
+  "green",
+  "lake",
+  "left_flies_home",
+  "left_reed_root0",
+  "left_reed_root1",
+  "left_reed_root2",
+  "night",
+  "right_flies_home",
+  "right_reed_root0",
+  "right_reed_root1",
+  "right_reed_root2",
+  "sun",
+  "left_flies",
+  "left_reed0",
+  "left_reed1",
+  "left_reed2",
+  "right_flies",
+  "right_reed0",
+  "right_reed1",
+  "right_reed2",
+  "glide",
+  "glider",
+  "camera"
+ ],
+ "cues": {
+  "launch": 0.5,
+  "fork": 5.0,
+  "signal": 3.0,
+  "arrive": 8.5
+ }
+}

@@ -1,0 +1,57 @@
+{
+ "format": "aether.component/0.1",
+ "id": "track.interface",
+ "version": "0.1.0",
+ "kind": "interface",
+ "summary": "Action primitives for Director tracks: settle, ride, turn, skip, glide and frame blending, mirrored by the CPU reference.",
+ "symbol": "track",
+ "sources": [
+  "track.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "PI",
+  "sq"
+ ],
+ "provides": [
+  "settle",
+  "ride",
+  "turn",
+  "skip",
+  "sink",
+  "release"
+ ],
+ "attach": {},
+ "controls": [],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": []
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing before the L0.6 PRs are reviewed and merged.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.6. Cubic Hermite blends and normalized-lerp frames are standard techniques written from scratch.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.6."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:ddb42bf9c264a8b5f747dfdbfc3ef7b05a88ed6f6075212d2075b872cf696827"
+}

@@ -1,0 +1,118 @@
+{
+ "format": "aether.component/0.1",
+ "id": "contact-rings.effect",
+ "version": "0.1.0",
+ "kind": "effect",
+ "summary": "Rings on water where Director contacts touch it; each starts strictly after its contact.",
+ "symbol": "contact_rings",
+ "sources": [
+  "rings.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "ss",
+  "sq",
+  "TAU"
+ ],
+ "provides": [
+  "contact-rings"
+ ],
+ "attach": {
+  "surface": {
+   "kind": "surface",
+   "capability": "water-surface"
+  }
+ },
+ "controls": [
+  {
+   "name": "speed_mps",
+   "type": "float",
+   "default": 0.22,
+   "min": 0.01,
+   "max": 3,
+   "unit": "m/s",
+   "description": "Speed of the ring front."
+  },
+  {
+   "name": "life_s",
+   "type": "float",
+   "default": 2.5,
+   "min": 0.1,
+   "max": 20,
+   "unit": "s",
+   "description": "Ring lifetime; the ring fades to nothing by this age."
+  },
+  {
+   "name": "wavelength_m",
+   "type": "float",
+   "default": 0.035,
+   "min": 0.002,
+   "max": 1,
+   "unit": "m",
+   "description": "Ring wavelength."
+  },
+  {
+   "name": "strength_m",
+   "type": "float",
+   "default": 0.004,
+   "min": 0,
+   "max": 0.1,
+   "unit": "m",
+   "description": "Peak height of a fresh ring."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "extensions": [
+   "aether.connected@0.1.0"
+  ],
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "rings",
+    "component": "contact-rings.effect@0.1.0",
+    "attach": {
+     "surface": "lake"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing before the L0.6 PRs are reviewed and merged.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.6. The ring profile follows rain-rings.effect's wave packet with Director contacts as sources.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.6."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:63bfbb152195b1c0f7141d336c62b4d8585d9f57f8ff71fac673572bd5eab95d"
+}

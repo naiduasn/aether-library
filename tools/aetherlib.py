@@ -5,8 +5,10 @@ Standard library only. Nothing here renders, compiles shaders or synthesizes aud
     python tools/aetherlib.py check                  validate the package and fixtures
     python tools/aetherlib.py digest                 print the package digest
     python tools/aetherlib.py seal                   rewrite component digests after an edit
-    python tools/aetherlib.py lock PROJECT.json      pin a project to the current package
-    python tools/aetherlib.py compose PROJECT.json   print the resolved scene, sound plan and lock as JSON
+    python tools/aetherlib.py lock PROJECT.json [WORLD.json]     pin a project to the current package
+    python tools/aetherlib.py compose PROJECT.json [WORLD.json]  print the resolved scene, sound plan and lock as JSON
+
+A connected project needs a Director world v1 (WORLD.json, or examples/worlds/<name>.json beside an example).
     python tools/aetherlib.py seal EXTENSION_ID      rewrite one extension's component digests
 
 Extensions are opt-in, data-only overlays under extensions/<dir>/ (see extensions/interface/README.md).
@@ -15,6 +17,7 @@ A project names them in "extensions"; the starter package and its digest never c
 
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -393,9 +396,32 @@ def check_emitter(component_id, v, where):
         raise Invalid(f"{where}: light_count cannot exceed count")
 
 
-def resolve(project, pkg):
-    """Return instances with merged controls: defaults, then preset, then project values with cues resolved."""
+def resolve(project, pkg, world=None):
+    """Return active instances with merged controls: defaults, then preset, then project values with cues resolved.
+
+    With a Director world, cues come from world.cues and {"contact": id} from world.contacts. {"choice": name,
+    "values": {...}} picks by the project's top-level choices. A sound bound to an absent contact is left out (compose() lists it under "omitted")."""
+    return _resolve(project, pkg, world)[0]
+
+
+def _choose(value, choices, where):
+    if set(value) != {"choice", "values"} or not isinstance(value["values"], dict):
+        raise Invalid(f"{where}: a choice needs exactly choice and values")
+    picked = choices.get(value["choice"])
+    if picked not in value["values"]:
+        raise Invalid(f"{where}: choice {value['choice']} is {picked!r}, which has no value here")
+    return value["values"][picked]
+
+
+def _resolve(project, pkg, world=None):
     cues = project.get("cues", {})
+    if world is not None:
+        missing = sorted(set(cues) - set(world["cues"]))
+        if missing:
+            raise Invalid(f"{project.get('title')}: the world has no time for cues {missing}")
+        cues = dict(cues, **world["cues"])
+    choices = project.get("choices", {})  # Director pre-resolves these; kept so examples compose standalone
+    omitted = []
     declared = project_extensions(project)
     for eid, version in declared.items():
         loaded = pkg.extensions.get(eid)
@@ -411,6 +437,7 @@ def resolve(project, pkg):
             raise Invalid(f"{iid}: {m['id']} comes from extension {pkg.origin[m['id']]}, which the project does not name")
         controls = {c["name"]: c for c in m["controls"]}
         values = {c["name"]: c["default"] for c in m["controls"]}
+        events, winds, absent = {}, {}, None
         if "preset" in inst:
             preset = pkg.presets.get(inst["preset"])
             if preset is None:
@@ -421,7 +448,23 @@ def resolve(project, pkg):
         for name, value in inst.get("controls", {}).items():
             if name not in controls:
                 raise Invalid(f"{iid}: {m['id']} has no control {name}")
-            if isinstance(value, dict):
+            if isinstance(value, dict) and "choice" in value:
+                value = _choose(value, choices, f"{iid}.{name}")
+            if isinstance(value, dict) and "contact" in value:
+                if world is None or m["kind"] != "sound" or controls[name]["unit"] != "s" or set(value) - {"contact", "offset_s"}:
+                    raise Invalid(f"{iid}.{name}: a contact binding needs a Director world and a seconds control of a sound")
+                contact = world["contacts"].get(value["contact"])
+                if contact is None:
+                    absent = f"contact {value['contact']} is not in this take"
+                    continue
+                events[name] = value["contact"]
+                value = contact["time_s"] + value.get("offset_s", 0)
+            elif isinstance(value, dict) and "wind" in value:
+                if set(value) != {"wind"} or controls[name]["type"] != "float3":
+                    raise Invalid(f"{iid}.{name}: a wind binding needs a float3 control and only a wind instance")
+                winds[name] = value["wind"]
+                value = [0.0, 0.0, 0.0]
+            elif isinstance(value, dict):
                 if controls[name]["unit"] != "s" or set(value) - {"cue", "offset_s"} or value.get("cue") not in cues:
                     raise Invalid(f"{iid}.{name}: a cue reference needs a seconds control and a cue from the project")
                 at, offset = cues[value["cue"]], value.get("offset_s", 0)
@@ -429,6 +472,9 @@ def resolve(project, pkg):
                     raise Invalid(f"{iid}.{name}: cue and offset must be numeric seconds")
                 value = at + offset
             values[name] = value
+        if absent:
+            omitted.append({"instance": iid, "component": m["id"], "reason": absent})
+            continue
         for name, value in values.items():
             check_value(controls[name], value, iid)
         for start, end in (("ramp_start_s", "ramp_end_s"), ("fade_start_s", "fade_end_s"),
@@ -447,6 +493,10 @@ def resolve(project, pkg):
                 raise Invalid(f"{iid}: formation envelopes overlap")
         check_emitter(m["id"], values, iid)
         out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
+        if events:
+            out[iid]["events"] = events
+        if winds:
+            out[iid]["winds"] = winds
     formations = {}
     for iid, inst in out.items():
         m = inst["component"]
@@ -477,7 +527,10 @@ def resolve(project, pkg):
             missing = [a for a in om.get("requires_hit", []) if a not in m.get("hit_attributes", [])]
             if missing:
                 raise Invalid(f"{iid}: {om['id']} reads hit attributes {missing}, which {m['id']} does not fill")
-    return out
+        for name, target in inst.get("winds", {}).items():
+            if out.get(target, {}).get("component", {}).get("kind") != "wind":
+                raise Invalid(f"{iid}.{name}: wind binding names {target!r}, which is not a wind instance")
+    return out, omitted
 
 
 def metal_literal(ctrl, v):
@@ -514,8 +567,10 @@ def ordered_components(pkg, used):
     return order
 
 
-def compose_metal(pkg, insts):
-    """Reference Metal scene for Aether's loader: component sources, control constants, hooks and shade()."""
+def compose_metal(pkg, insts, world=None, cpu=None):
+    """Reference Metal scene for Aether's loader: component sources, control constants, hooks and shade().
+
+    world and cpu (a _Cpu over the same instances) are given only for connected projects."""
     visual = {i: x for i, x in insts.items() if x["component"]["kind"] != "sound"}
     if not visual:
         return None
@@ -527,12 +582,28 @@ def compose_metal(pkg, insts):
         if n < spec.get("min", 0) or n > spec.get("max", n):
             raise Invalid(f"a scene needs {spec.get('min', 0)} to {spec.get('max', 'any')} {kind} instances, not {n}")
     used = {x["component"]["id"] for x in visual.values()}
+    tracks = (world or {}).get("tracks", {})
+    if tracks:
+        used.add("track.interface")
+    wind_hooks = {}  # component symbol -> (macro, bound control name)
     parts = []
     for cid in ordered_components(pkg, used):
         m = pkg.components[cid]
         parts.append(f"// {cid}@{m['version']} {m['digest']}\n")
         if m["controls"]:
             parts.append(control_struct(m))
+        bound = [i for i, x in visual.items() if x["component"]["id"] == cid and x.get("winds")]
+        if bound:
+            hook = re.search(r"#\s*ifdef\s+(\w+_LOCAL_WIND)\b", pkg.source(cid))
+            names = {n for i in bound for n in visual[i]["winds"]}
+            if not hook or len(names) != 1:
+                raise Invalid(f"{bound[0]}: {cid} offers no local wind hook for one control, so it cannot follow a wind")
+            wind_hooks[m["symbol"]] = (hook[1], names.pop(), cid)
+            parts.append(f"float3 scene_wind_{m['symbol']}(constant {struct_name(m)}& c, float t);\n"
+                         f"#define {hook[1]}(c, t) scene_wind_{m['symbol']}(c, t)\n")
+            parts.append(pkg.source(cid))
+            parts.append(f"#undef {hook[1]}\n")
+            continue
         parts.append(pkg.source(cid))
     parts.append("\n// Instances\n")
     for iid, x in visual.items():
@@ -546,6 +617,12 @@ def compose_metal(pkg, insts):
 
     surface = by_kind.get("surface", [None])[0]
     effects = [i for i in by_kind.get("effect", []) if visual[i]["attach"].get("surface") == surface]
+    if any(visual[i]["component"]["id"] == "contact-rings.effect" for i in effects):
+        rings = [f"float4({c['position_m'][0]!r}, {c['position_m'][2]!r}, {float(c['time_s'])!r}, 1.)"
+                 for c in (cpu.contacts() if cpu else []) if c["target"]["instance"] == surface]
+        parts.append(f"constant float4 scene_contacts[{max(1, len(rings))}] = {{{', '.join(rings) or 'float4(0, 0, -1.e6, 0)'}}};\n"
+                     f"int scene_contact_count() {{ return {len(rings)}; }}\n"
+                     "float4 scene_contact(int i) { return scene_contacts[i]; }\n")
     disturb = " + ".join(f"{sym(i)}_disturbance(i_{i}, p, t)" for i in effects) or "0."
     height = f"{sym(surface)}_height(i_{surface}, p, t) + surface_disturbance(p, t)" if surface else "0."
     parts.append(f"float surface_disturbance(float2 p, float t) {{ return {disturb}; }}\n")
@@ -554,11 +631,26 @@ def compose_metal(pkg, insts):
     if emitters:
         parts.append(compose_emitters(visual, emitters))
 
-    def pose_call(motion, time):
+    def pose_call(motion, time, tracked=True):
+        if tracked and motion in tracks:
+            return f"track_{motion}({time})"
         wind = visual[motion]["attach"].get("wind")
         if wind:
             return f"{sym(motion)}_in_wind(i_{motion}, {time}, i_{wind})"
         return f"{sym(motion)}_motion(i_{motion}, {time})"
+
+    if tracks:
+        parts.append(compose_tracks(cpu, tracks, pose_call))
+    for symbol, (macro, name, cid) in wind_hooks.items():
+        m = pkg.components[cid]
+        cases = []
+        for i, x in visual.items():
+            if x["component"]["id"] == cid and x.get("winds"):
+                cases.append(f"    if (&c == &i_{i}) {{\n        Pose p = {pose_call(x['attach']['motion'], 't')};\n"
+                             f"        return scene_local(wind_velocity(wind_field_view(i_{x['winds'][name]}), p.pos, t), p);\n    }}\n")
+        parts.append(f"// {macro}: plants bound to a wind sample it at their root, in their own frame, at shutter t\n"
+                     f"float3 scene_wind_{symbol}(constant {struct_name(m)}& c, float t) {{\n" + "".join(cases) +
+                     f"    return c.{name};\n}}\n")
 
     shapes = by_kind.get("shape", [])
     geometry = by_kind.get("geometry", [])  # from an extension; absent in starter-only scenes
@@ -610,14 +702,489 @@ def compose_metal(pkg, insts):
     for a in by_kind.get("atmosphere", []):
         body.append(f"    col = {sym(a)}_apply(i_{a}, col, ray.o, ray.d, depth, t, L);")
     if emitters:
-        # ponytail: the engine does not pass the frame width to shade(); assume the 960 px preview, so at
-        # larger widths an unresolved fly spans a few pixels rather than shimmering. Pass the width to upgrade.
+        # A connected project gets the render width from the Director world. Legacy projects keep the 960 px
+        # preview assumption, so at other widths an unresolved fly spans a few pixels rather than shimmering.
         focal = f"i_{camera}.focal" if any(c["name"] == "focal" for c in visual[camera]["component"]["controls"]) else "1."
-        body.append(f"    col += scene_emitter_glow(ray.o, ray.d, t, 1. / ({focal} * 960.), depth);")
+        width = repr(float(world["width"])) if world else "960."  # legacy projects keep the 960 px preview
+        body.append(f"    col += scene_emitter_glow(ray.o, ray.d, t, 1. / ({focal} * {width}), depth);")
     body.append("    return col;")
     parts.append("\nstruct SceneData {\n    uint unused;\n};\n")
     parts.append("float3 shade(float2 uv, float t, constant SceneData& data) {\n" + "\n".join(body) + "\n}\n")
     return "".join(parts)
+
+
+# Connected projects: Director world v1, track actions and their CPU reference -----------------------
+
+ACTIONS = {"settle", "ride", "turn", "skip", "release", "sink"}
+STEP_S = 1.e-3  # central-difference step for velocities at action boundaries, CPU and Metal alike
+# Metal's float constants from engine/base.metal, so the CPU reference uses the same numbers.
+M_PI, M_TAU = 3.14159265, 6.28318531
+
+
+def _v(*a):
+    return [float(x) for x in a]
+
+
+def _add(a, b):
+    return [x + y for x, y in zip(a, b)]
+
+
+def _sub(a, b):
+    return [x - y for x, y in zip(a, b)]
+
+
+def _mul(a, k):
+    return [x * k for x in a]
+
+
+def _dot(a, b):
+    return sum(x * y for x, y in zip(a, b))
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _norm(a):
+    n = math.sqrt(_dot(a, a))
+    if n < 1.e-12:
+        raise Invalid("degenerate direction in a track frame")
+    return _mul(a, 1. / n)
+
+
+def _mix(a, b, w):
+    return [x + (y - x) * w for x, y in zip(a, b)]
+
+
+def _ss(a, b, x):
+    t = min(1., max(0., (x - a) / (b - a)))
+    return t * t * (3. - 2. * t)
+
+
+def _pose(pos, right, up, fwd):
+    return {"pos": list(pos), "right": list(right), "up": list(up), "fwd": list(fwd)}
+
+
+def _frame(pos, fwd, up):
+    f = _norm(fwd)
+    r = _norm(_cross(up, f))
+    return _pose(pos, r, _cross(f, r), f)
+
+
+def _at(p, local):
+    pos = p["pos"]
+    for axis, k in zip(("right", "up", "fwd"), local):
+        pos = _add(pos, _mul(p[axis], k))
+    return dict(p, pos=pos)
+
+
+def _blend(a, b, w, pos):
+    return _frame(pos, _mix(a["fwd"], b["fwd"], w), _mix(a["up"], b["up"], w))
+
+
+def _hermite(p0, v0, p1, v1, u, D, velocity=False):
+    u2, u3 = u * u, u * u * u
+    if velocity:
+        k = (6 * u2 - 6 * u, (3 * u2 - 4 * u + 1) * D, 6 * u - 6 * u2, (3 * u2 - 2 * u) * D)
+    else:
+        k = (2 * u3 - 3 * u2 + 1, (u3 - 2 * u2 + u) * D, 3 * u2 - 2 * u3, (u3 - u2) * D)
+    out = [k[0] * a + k[1] * b + k[2] * c + k[3] * d for a, b, c, d in zip(p0, v0, p1, v1)]
+    return _mul(out, 1. / D) if velocity else out
+
+
+def _u(s, e, t):
+    return min(1., max(0., (t - s) / (e - s)))
+
+
+def _smooth(u):
+    return u * u * (3. - 2. * u)
+
+
+def _scene_pose(pos, fwd, roll):
+    f = _norm(fwd)
+    r = _norm(_cross([0., 1., 0.], f))
+    up = _cross(f, r)
+    r = _add(_mul(r, math.cos(roll)), _mul(up, math.sin(roll)))
+    return _pose(pos, r, _cross(f, r), f)
+
+
+def check_world(project, world):
+    """Shape checks for a Director world v1. Timing and dependency order are the engine's; this rejects data
+    the composer could not use."""
+    if not isinstance(world, dict) or world.get("version") != 1:
+        raise Invalid("world must be a Director world with version 1")
+    width = world.get("width")
+    if isinstance(width, bool) or not isinstance(width, int) or width <= 0:
+        raise Invalid("world.width must be a positive integer of pixels")
+    for key in ("cues", "tracks", "contacts"):
+        if not isinstance(world.get(key), dict):
+            raise Invalid(f"world.{key} must be an object")
+    ids = [i["id"] for i in project["instances"]]
+    if sorted(world.get("order", [])) != sorted(ids):
+        raise Invalid("world.order must list every instance of the project once")
+    for name, at in world["cues"].items():
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or not math.isfinite(at):
+            raise Invalid(f"world cue {name} must be finite seconds")
+    for eid, c in world["contacts"].items():
+        if not isinstance(c, dict) or set(c) != {"time_s", "subject", "target"} or isinstance(c["time_s"], bool) \
+                or not isinstance(c["time_s"], (int, float)) or not math.isfinite(c["time_s"]):
+            raise Invalid(f"world contact {eid} needs finite time_s, subject and target")
+
+
+class _Cpu:
+    """CPU reference for the primitives connected films use: lake.surface height with contact rings,
+    bob.motion, rest.motion, anchors and every track action. Mirrors track.metal and the composed tracks
+    in double precision; the Metal agrees to float precision (tests/run.zsh)."""
+
+    def __init__(self, pkg, insts, world):
+        self.insts, self.world = insts, world
+        self.tracks = world.get("tracks", {})
+        self.anchors = {}
+        for e in pkg.extensions.values():
+            self.anchors.update(e["manifest"].get("anchors", {}))
+        surfaces = [i for i, x in insts.items() if x["component"]["kind"] == "surface"]
+        self.surface = surfaces[0] if surfaces else None
+        self.effects = [i for i, x in insts.items() if x["component"]["kind"] == "effect"
+                        and x["attach"].get("surface") == self.surface]
+        self._entries, self._contacts, self._busy = {}, {}, set()
+        self._checked = set()
+
+    def _c(self, iid):
+        return self.insts[iid]["controls"]
+
+    def _kind(self, iid):
+        if iid not in self.insts:
+            raise Invalid(f"world names unknown or inactive instance {iid!r}")
+        return self.insts[iid]["component"]["kind"]
+
+    # Surface ---------------------------------------------------------------------------------------
+    def height(self, x, z, t):
+        """surface_height(p, t): the lake's traced waves plus attached contact rings, as composed."""
+        if self.surface is None:
+            return 0.
+        if self.insts[self.surface]["component"]["id"] != "lake.surface":
+            raise Invalid(f"no CPU reference for {self.insts[self.surface]['component']['id']}")
+        c = self._c(self.surface)
+        px, pz = x, z
+        dx, dz = math.cos(c["direction_rad"]), math.sin(c["direction_rad"])
+        k, a, y = M_TAU / c["wavelength_m"], c["wave_height_m"], 0.
+        for i in range(int(c["trace_octaves"])):
+            arg = k * (dx * px + dz * pz) + t * (c["phase_rate"] + c["phase_rate_step"] * i)
+            sn = math.sin(arg)
+            y += a * (sn + c["crest"] * sn * sn)
+            px, pz = px + dx * a * math.cos(arg) * c["drift"], pz + dz * a * math.cos(arg) * c["drift"]
+            dx, dz = .32 * dx - .947 * dz, .947 * dx + .32 * dz
+            a *= .51
+            k *= 1.86
+        return c["level_m"] + y + sum(self._rings(e, x, z, t) for e in self.effects)
+
+    def _rings(self, effect, x, z, t):
+        if self.insts[effect]["component"]["id"] != "contact-rings.effect":
+            raise Invalid(f"no CPU reference for {self.insts[effect]['component']['id']}")
+        c, h = self._c(effect), 0.
+        for k in self.contacts(before=t):
+            if k["target"]["instance"] != self.surface:
+                continue
+            age = t - k["time_s"]
+            if age <= 0 or age > c["life_s"]:
+                continue
+            r = math.hypot(x - k["position_m"][0], z - k["position_m"][2]) - c["speed_mps"] * age
+            env = math.exp(-age / (.35 * c["life_s"])) * _ss(c["life_s"], .6 * c["life_s"], age)
+            h += c["strength_m"] * env * math.exp(-(r / (1.5 * c["wavelength_m"])) ** 2) * math.sin(M_TAU * r / c["wavelength_m"])
+        return h
+
+    def surface_pose(self, x, y, z, t):
+        e = .05
+        n = _norm([-(self.height(x + e, z, t) - self.height(x - e, z, t)) / (2 * e), 1.,
+                   -(self.height(x, z + e, t) - self.height(x, z - e, t)) / (2 * e)])
+        return _frame([x, self.height(x, z, t) + y, z], [0., 0., 1.], n)
+
+    # Motions and anchors ---------------------------------------------------------------------------
+    def motion_of(self, iid):
+        kind = self._kind(iid)
+        if kind == "motion":
+            return iid
+        if kind in ("shape", "geometry"):
+            return self.insts[iid]["attach"]["motion"]
+        raise Invalid(f"{iid} is a {kind}; a track target or subject needs a subject or a motion")
+
+    def base(self, motion, t):
+        cid, c = self.insts[motion]["component"]["id"], self._c(motion)
+        if cid == "rest.motion":
+            h = c["heading_rad"]
+            return _scene_pose(_v(*c["position_m"]), [math.sin(h), 0., math.cos(h)], c["roll_rad"])
+        if cid == "bob.motion":
+            a = _add(c["anchor"], _mul(c["drift_mps"], t))
+            e = c["probe_m"]
+            h = self.height(a[0], a[2], t)
+            hx = self.height(a[0] + e, a[2], t) - self.height(a[0] - e, a[2], t)
+            hz = self.height(a[0], a[2] + e, t) - self.height(a[0], a[2] - e, t)
+            up = _norm([-hx * c["tilt"] / (2 * e), 1., -hz * c["tilt"] / (2 * e)])
+            yaw = c["heading_rad"] + c["yaw_wander_rad"] * math.sin(M_TAU * c["yaw_hz"] * t)
+            right = _norm(_cross(up, [math.sin(yaw), 0., math.cos(yaw)]))
+            return _pose([a[0], a[1] + c["heave"] * h, a[2]], right, up, _cross(right, up))
+        raise Invalid(f"no CPU reference for {cid}")
+
+    def pose(self, motion, t):
+        return self.track(motion, t) if motion in self.tracks else self.base(motion, t)
+
+    def local(self, target):
+        """Anchor point plus offset in the target subject's frame, in metres."""
+        iid, anchor = target["instance"], target.get("anchor", "origin")
+        offset = _v(*target.get("offset", [0, 0, 0]))
+        if len(offset) != 3 or not all(map(math.isfinite, offset)):
+            raise Invalid(f"anchor offset on {iid} must be three finite metres")
+        if anchor == "origin":
+            return offset
+        m = self.insts[iid]["component"]
+        spec = self.anchors.get(m["id"], {}).get(anchor)
+        if spec is None or "local" not in spec:
+            raise Invalid(f"{m['id']} has no anchor {anchor!r} that moves with it")
+        scale = self._c(iid)[spec["scale"]] if "scale" in spec else 1.
+        return _add(_mul(spec["local"], scale), offset)
+
+    def anchor(self, target, t):
+        if not isinstance(target, dict) or set(target) - {"instance", "anchor", "offset"} or "instance" not in target:
+            raise Invalid(f"a target is {{instance, anchor, offset}}, not {target!r}")
+        iid, anchor = target["instance"], target.get("anchor", "origin")
+        kind = self._kind(iid)
+        if kind == "surface":
+            if anchor != "surface" or iid != self.surface:
+                raise Invalid(f"surface target {iid} needs anchor 'surface'")
+            x, y, z = _v(*target.get("offset", [0, 0, 0]))
+            return self.surface_pose(x, y, z, t)
+        spec = self.anchors.get(self.insts[iid]["component"]["id"], {}).get(anchor, {})
+        if "via" in spec:
+            return self.anchor(dict(target, instance=self.insts[iid]["attach"][spec["via"]]), t)
+        if "control" in spec:
+            pos = _add(self._c(iid)[spec["control"]], _v(*target.get("offset", [0, 0, 0])))
+            return _pose(pos, [1., 0., 0.], [0., 1., 0.], [0., 0., 1.])
+        return _at(self.pose(self.motion_of(iid), t), self.local(target))
+
+    # Tracks ----------------------------------------------------------------------------------------
+    def actions(self, motion):
+        acts = self.tracks[motion]
+        if motion in self._checked:
+            return acts
+        if self._kind(motion) != "motion" or not isinstance(acts, list) or not acts:
+            raise Invalid(f"track {motion}: needs a motion instance and at least one action")
+        last_end = -math.inf
+        for k, a in enumerate(acts):
+            where = f"track {motion} action {k}"
+            if not isinstance(a, dict) or a.get("kind") not in ACTIONS:
+                raise Invalid(f"{where}: kind must be one of {sorted(ACTIONS)}")
+            s, e = a.get("start_s"), a.get("end_s")
+            for x in (s, e):
+                if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x)):
+                    raise Invalid(f"{where}: times must be finite seconds")
+            if s is None or s < last_end:
+                raise Invalid(f"{where}: starts before the previous action ends")
+            if e is None and (a["kind"] not in ("ride", "release") or k != len(acts) - 1):
+                raise Invalid(f"{where}: only a final ride or release may run open-ended")
+            if e is not None and e <= s:
+                raise Invalid(f"{where}: end_s must follow start_s")
+            if a["kind"] in ("settle", "ride", "turn", "skip") and "target" not in a:
+                raise Invalid(f"{where}: {a['kind']} needs a target")
+            if a["kind"] in ("release", "sink"):
+                v = a.get("velocity_mps")
+                if not isinstance(v, list) or len(v) != 3 or not all(isinstance(x, (int, float)) and math.isfinite(x) for x in v):
+                    raise Invalid(f"{where}: {a['kind']} needs velocity_mps, three finite numbers")
+            h = a.get("height_m", 0)
+            if isinstance(h, bool) or not isinstance(h, (int, float)) or not 0 <= h <= 100:
+                raise Invalid(f"{where}: height_m must be 0 to 100 metres")
+            last_end = e if e is not None else math.inf
+        if acts[-1]["kind"] == "skip":
+            raise Invalid(f"track {motion}: a skip must be followed by another skip, a sink or a release")
+        self._checked.add(motion)
+        return acts
+
+    def entry(self, motion, k):
+        """(pose, velocity) entering action k: the previous segment (or base) at start_s."""
+        key = (motion, k)
+        if key not in self._entries:
+            if key in self._busy:
+                raise Invalid(f"track {motion} depends on itself through its targets")
+            self._busy.add(key)
+            actions = self.actions(motion)
+            s = actions[k]["start_s"]
+            f = (lambda t: self.base(motion, t)) if k == 0 else (lambda t: self.segment(motion, k - 1, t))
+            pose = f(s)
+            prev = actions[k - 1] if k else None
+            # A clamped predecessor is stationary beyond its end. Sampling
+            # across that boundary would halve the incoming velocity.
+            if prev and prev["end_s"] == s and prev["kind"] in ("release", "sink"):
+                v = prev["velocity_mps"]
+            elif prev and prev["end_s"] == s and prev["kind"] in ("ride", "skip"):
+                h = min(STEP_S, s - prev["start_s"])
+                v = _mul(_sub(pose["pos"], f(s - h)["pos"]), 1. / h)
+            else:
+                v = _mul(_sub(f(s + STEP_S)["pos"], f(s - STEP_S)["pos"]), 1. / (2 * STEP_S))
+            self._entries[key] = (pose, v)
+            self._busy.discard(key)
+        return self._entries[key]
+
+    def exit_target(self, motion, k):
+        """Fixed end point of a turn or skip, and the turn's exit velocity."""
+        a = self.actions(motion)[k]
+        e, ve = self.entry(motion, k)
+        key = ("target", motion, k)
+        if key in self._busy:
+            raise Invalid(f"track {motion} depends on itself through its targets")
+        self._busy.add(key)
+        try:
+            x = self.anchor(a["target"], a["end_s"])["pos"]
+        finally:
+            self._busy.remove(key)
+        if a["kind"] == "skip":
+            return x, None
+        speed = a.get("speed_mps", math.sqrt(_dot(ve, ve)))
+        if isinstance(speed, bool) or not isinstance(speed, (int, float)) or not speed > 1.e-6:
+            raise Invalid(f"track {motion} action {k}: a turn from rest needs speed_mps")
+        return x, _mul(_norm(_sub(x, e["pos"])), speed)
+
+    def segment(self, motion, k, t):
+        a = self.actions(motion)[k]
+        s, end, kind = a["start_s"], a.get("end_s"), a["kind"]
+        if kind == "ride":
+            return self.anchor(a["target"], t if end is None or t < end else end)
+        e, ve = self.entry(motion, k)
+        if kind == "settle":
+            target = self.anchor(a["target"], t)
+            if t >= end:
+                return target
+            u, D = _u(s, end, t), end - s
+            u2, u3 = u * u, u * u * u
+            pos = [(2 * u3 - 3 * u2 + 1) * p0 + (u3 - 2 * u2 + u) * D * v0 + (3 * u2 - 2 * u3) * p1
+                   for p0, v0, p1 in zip(e["pos"], ve, target["pos"])]
+            pos[1] += a.get("height_m", 0) * math.sin(M_PI * u) ** 2
+            return _blend(e, target, _smooth(u), pos)
+        if kind == "turn":
+            x, vx = self.exit_target(motion, k)
+            if t >= end:
+                return _frame(_add(x, _mul(vx, t - end)), vx, [0., 1., 0.])
+            u, D = _u(s, end, t), end - s
+            pos = _hermite(e["pos"], ve, x, vx, u, D)
+            v = _hermite(e["pos"], ve, x, vx, u, D, True)
+            if _dot(v, v) < 1.e-12:  # leaving rest: head for the exit direction, as track.metal does
+                v = vx
+            return _blend(e, _frame(pos, v, [0., 1., 0.]), _smooth(u), pos)
+        if kind == "skip":
+            x, _ = self.exit_target(motion, k)
+            u = _u(s, end, t)
+            pos = _mix(e["pos"], x, u)
+            pos[1] += 4 * a.get("height_m", 0) * u * (1 - u)
+            return dict(e, pos=pos)
+        stop = math.inf if end is None else end
+        return dict(e, pos=_add(e["pos"], _mul(a["velocity_mps"], min(max(t, s), stop) - s)))
+
+    def track(self, motion, t):
+        acts = self.actions(motion)
+        if t < acts[0]["start_s"]:
+            return self.base(motion, t)
+        k = max(i for i, a in enumerate(acts) if a["start_s"] <= t)
+        return self.segment(motion, k, t)
+
+    # Contacts --------------------------------------------------------------------------------------
+    def contact(self, eid):
+        if eid not in self._contacts:
+            c = self.world["contacts"][eid]
+            if ("contact", eid) in self._busy:
+                raise Invalid(f"contact {eid} depends on its own ring")
+            self._busy.add(("contact", eid))
+            subject = c["subject"]
+            if not isinstance(c["target"], dict):
+                raise Invalid(f"contact {eid}: target must be {{instance, anchor, offset}}")
+            self._kind(c["target"]["instance"])
+            motion = self.motion_of(subject)
+            # A contact is where a settle or skip reaches its target. Asking that action directly keeps the
+            # contact's own ring out of its height.
+            ending = [k for k, a in enumerate(self.actions(motion) if motion in self.tracks else [])
+                      if a["kind"] in ("settle", "skip") and a.get("end_s") == c["time_s"] and a.get("target") == c["target"]]
+            if not ending:
+                raise Invalid(f"contact {eid}: no settle or skip of {motion} reaches {c['target']} at {c['time_s']} s")
+            pos = self.segment(motion, ending[0], c["time_s"])["pos"]
+            if c["target"]["instance"] == self.surface:
+                gap = pos[1] - self.height(pos[0], pos[2], c["time_s"])
+                if abs(gap) > 1.e-3:
+                    raise Invalid(f"contact {eid}: {subject} is {gap:.4f} m from the water at {c['time_s']} s")
+            self._busy.discard(("contact", eid))
+            self._contacts[eid] = {"id": eid, "time_s": c["time_s"], "subject": subject, "target": c["target"], "position_m": pos}
+        return self._contacts[eid]
+
+    def contacts(self, before=math.inf):
+        found = [self.contact(eid) for eid, c in self.world["contacts"].items() if c["time_s"] < before]
+        return sorted(found, key=lambda c: (c["time_s"], c["id"]))
+
+
+def _f3(v):
+    return f"float3({', '.join(repr(float(x)) for x in v)})"
+
+
+def compose_tracks(cpu, tracks, pose_call):
+    """One Metal function per tracked motion. Entry states, turn and skip end points are literal values from
+    the CPU reference, so both agree at every boundary; moving targets are evaluated at shutter time."""
+    order, seen = [], set()
+
+    def visit(motion, chain=()):
+        if motion in chain:
+            raise Invalid(f"track {motion} depends on itself through its targets")
+        if motion in seen:
+            return
+        for a in cpu.actions(motion):
+            if a["kind"] in ("settle", "ride"):
+                dep = cpu.motion_of(a["target"]["instance"])
+                if dep in tracks:
+                    visit(dep, chain + (motion,))
+        seen.add(motion)
+        order.append(motion)
+    for motion in tracks:
+        visit(motion)
+
+    out = ["\n// Director tracks (world v1)\n"]
+    for motion in order:
+        acts = cpu.actions(motion)
+        lines = [f"Pose track_{motion}(float t) {{",
+                 f"    if (t < {float(acts[0]['start_s'])!r})\n        return {pose_call(motion, 't', tracked=False)};"]
+        for k, a in enumerate(acts):
+            s, end, kind = float(a["start_s"]), a.get("end_s"), a["kind"]
+            if kind in ("settle", "ride"):
+                if cpu._kind(a["target"]["instance"]) not in ("shape", "geometry", "motion"):
+                    raise Invalid(f"track {motion}: {kind} needs a subject or motion as target")
+                tm = cpu.motion_of(a["target"]["instance"])
+
+                def target(time, a=a, tm=tm):
+                    return f"track_at({pose_call(tm, time)}, {_f3(cpu.local(a['target']))})"
+            if kind == "ride":
+                expr = target("t") if end is None else f"t < {float(end)!r} ? {target('t')} : {target(repr(float(end)))}"
+            else:
+                e, ve = cpu.entry(motion, k)
+                E = f"track_pose({_f3(e['pos'])}, {_f3(e['right'])}, {_f3(e['up'])}, {_f3(e['fwd'])})"
+                if kind == "settle":
+                    expr = (f"t < {float(end)!r} ? track_settle({E}, {_f3(ve)}, {target('t')}, {s!r}, {float(end)!r}, "
+                            f"{float(a.get('height_m', 0))!r}, t) : {target('t')}")
+                elif kind == "turn":
+                    x, vx = cpu.exit_target(motion, k)
+                    expr = f"track_turn({E}, {_f3(ve)}, {_f3(x)}, {_f3(vx)}, {s!r}, {float(end)!r}, t)"
+                elif kind == "skip":
+                    x, _ = cpu.exit_target(motion, k)
+                    expr = f"track_skip({E}, {_f3(x)}, {float(a.get('height_m', 0))!r}, {s!r}, {float(end)!r}, t)"
+                else:
+                    expr = f"track_glide({E}, {_f3(a['velocity_mps'])}, {s!r}, {float(end if end is not None else 1.e9)!r}, t)"
+            nxt = acts[k + 1]["start_s"] if k + 1 < len(acts) else None
+            lines.append(f"    if (t < {float(nxt)!r})\n        return {expr};" if nxt is not None else f"    return {expr};")
+        out.append("\n".join(lines) + "\n}\n")
+    return "".join(out)
+
+
+def sample_pose(project, pkg, world, instance, anchor="origin", offset=(0, 0, 0), t=0.):
+    """CPU reference pose {pos, right, up, fwd} of an instance's anchor at absolute time t, in world metres, +Y up.
+
+    Covers lake.surface, bob.motion, rest.motion, track actions and the anchors aether.connected declares;
+    anything else raises Invalid. Metal agrees to float precision."""
+    pkg = pkg or check_package(extensions=[f"{e}@{v}" for e, v in project_extensions(project).items()])
+    check_world(project, world)
+    insts, _ = _resolve(project, pkg, world)
+    return _Cpu(pkg, insts, world).anchor({"instance": instance, "anchor": anchor, "offset": list(offset)}, t)
 
 
 def compose_emitters(visual, emitters):
@@ -687,7 +1254,11 @@ def compose_sound(insts, rate, duration=None):
 
 
 def lock(project, pkg, insts):
-    used = ordered_components(pkg, {x["component"]["id"] for x in insts.values()})
+    # Every instance the project names, so a take that omits a contact-bound sound keeps the same lock.
+    used = {pkg.find(i["component"])["id"] for i in project.get("instances", [])} | {x["component"]["id"] for x in insts.values()}
+    if "connected" in project:
+        used.add("track.interface")
+    used = ordered_components(pkg, used)
     out = {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
            "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
     named = project_extensions(project)
@@ -713,14 +1284,33 @@ def project_extensions(project):
     return named
 
 
-def compose(project, pkg=None, pinned=True):
+def compose(project, pkg=None, pinned=True, world=None):
+    """Compose a project. A connected project (top-level "connected") needs the Director's world v1 and is
+    never composed as a legacy one; its result adds events, omitted and the consumed world."""
     pkg = pkg or check_package(extensions=[f"{e}@{v}" for e, v in project_extensions(project).items()])
     engine = project.get("engine")
     if engine and not in_range(engine["aether"], pkg.manifest["engine"]["compatible"]):
         raise Invalid(f"Aether {engine['aether']} is outside {pkg.manifest['engine']['compatible']}")
-    insts = resolve(project, pkg)
-    result = {"metal": compose_metal(pkg, insts), "sound": compose_sound(insts, project.get("sample_rate", 48000), project.get("duration_s")),
+    connected = "connected" in project
+    if connected and world is None:
+        raise Invalid(f"{project.get('title')}: connected project needs a Director world")
+    if world is not None and not connected:
+        raise Invalid(f"{project.get('title')}: a Director world applies only to a connected project")
+    if connected:
+        if project_extensions(project).get("aether.connected") is None:
+            raise Invalid(f"{project.get('title')}: a connected project must opt into aether.connected")
+        check_world(project, world)
+    insts, omitted = _resolve(project, pkg, world)
+    cpu = _Cpu(pkg, insts, world) if connected else None
+    result = {"metal": compose_metal(pkg, insts, world, cpu), "sound": compose_sound(insts, project.get("sample_rate", 48000), project.get("duration_s")),
               "controls": {i: x["controls"] for i, x in insts.items()}, "lock": lock(project, pkg, insts)}
+    if connected:
+        for entry in result["sound"]:
+            if insts[entry["instance"]].get("events"):
+                entry["events"] = insts[entry["instance"]]["events"]
+        result["events"] = cpu.contacts()
+        result["omitted"] = omitted
+        result["world"] = world
     if pinned and project.get("library") != result["lock"]:
         raise Invalid(f"{project.get('title')}: library pin differs from the package; review the change, then run lock")
     return result
@@ -731,13 +1321,28 @@ def check_fixtures(pkg):
         compose(load_json(path), pkg)
 
 
+def example_world(path):
+    """A connected example's stand-in Director world, examples/worlds/<name>.json; None for other projects."""
+    path = Path(path)
+    if "connected" not in load_json(path):
+        return None
+    world = path.parent / "worlds" / path.name
+    if not world.is_file():
+        raise Invalid(f"{path.name}: connected example needs {world.relative_to(path.parent)}")
+    return load_json(world)
+
+
 def check_extensions(root=ROOT):
     """Validate each extension on its own (with what it requires) and compose its examples."""
     done = []
     for eid, folder in extension_dirs(root).items():
         pkg = check_package(root, [eid])
         for path in sorted((folder / "examples").glob("*.json")):
-            compose(load_json(path), pkg)
+            project = load_json(path)
+            named = [f"{e}@{v}" for e, v in project_extensions(project).items()]
+            # An example may also use sibling extensions; it composes against exactly what it names.
+            compose(project, pkg if set(project_extensions(project)) <= set(pkg.extensions) else Package(root, named),
+                    world=example_world(path))
         done.append(f"{eid}@{pkg.extensions[eid]['manifest']['version']} {pkg.extensions[eid]['digest']}")
     return done
 
@@ -766,15 +1371,16 @@ def main(argv):
             m["digest"] = component_digest(pkg.root / "components" / cid, m)
             (pkg.root / "components" / cid / "component.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n")
         print(package_digest())
-    elif cmd in ("lock", "compose") and len(argv) == 3:
+    elif cmd in ("lock", "compose") and len(argv) in (3, 4):
         path = Path(argv[2])
         project = load_json(path)
+        world = load_json(argv[3]) if len(argv) == 4 else example_world(path)
         if cmd == "lock":
-            project["library"] = compose(project, pinned=False)["lock"]
+            project["library"] = compose(project, pinned=False, world=world)["lock"]
             path.write_text(json.dumps(project, indent=1, ensure_ascii=False) + "\n")
             print(project["library"]["digest"])
         else:
-            print(json.dumps(compose(project), indent=1))
+            print(json.dumps(compose(project, world=world), indent=1))
     else:
         print(__doc__, file=sys.stderr)
         return 2
