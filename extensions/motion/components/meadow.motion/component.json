@@ -1,0 +1,341 @@
+{
+ "format": "aether.component/0.1",
+ "id": "meadow.motion",
+ "version": "0.5.0",
+ "kind": "motion",
+ "summary": "Cued drift, autorotation, flutter, directed flight and contracting formations.",
+ "symbol": "meadow_flight",
+ "sources": [
+  "controls.metal",
+  "performance.metal",
+  "wind_adapter.metal",
+  "entries.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  },
+  {
+   "id": "wind.field",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "drift",
+  "spiral-descent",
+  "flutter",
+  "flight",
+  "formation"
+ ],
+ "attach": {
+  "wind": {
+   "kind": "wind",
+   "optional": true
+  }
+ },
+ "controls": [
+  {
+   "name": "origin_m",
+   "type": "float3",
+   "unit": "m",
+   "min": -1000,
+   "max": 1000,
+   "default": [
+    0,
+    1,
+    0
+   ],
+   "description": "Release point in world metres, Y up."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "unit": "key",
+   "min": 0,
+   "max": 2147483647,
+   "default": 17,
+   "description": "Phase key shared by a group; with the subject id it sets rotor, sway and flutter phase."
+  },
+  {
+   "name": "release_s",
+   "type": "float",
+   "unit": "s",
+   "min": 0,
+   "max": 600,
+   "default": 0,
+   "description": "Absolute film time the subject leaves origin_m; before it the pose holds."
+  },
+  {
+   "name": "ramp_s",
+   "type": "float",
+   "unit": "s",
+   "min": 0.05,
+   "max": 30,
+   "default": 0.5,
+   "description": "Spin-up from rest after release."
+  },
+  {
+   "name": "transition_s",
+   "type": "float",
+   "unit": "s",
+   "min": 0.05,
+   "max": 120,
+   "default": 3,
+   "description": "Time the wind takes to change linearly from the first to the second sample after the ramp."
+  },
+  {
+   "name": "wind_gain",
+   "type": "float",
+   "unit": "ratio",
+   "min": 0,
+   "max": 2,
+   "default": 1,
+   "description": "Fraction of the wind velocity the subject follows."
+  },
+  {
+   "name": "heading_rad",
+   "type": "float",
+   "unit": "rad",
+   "min": -6.284,
+   "max": 6.284,
+   "default": 0,
+   "description": "Authored travel and yaw heading; positive turns +Z toward +X."
+  },
+  {
+   "name": "speed_mps",
+   "type": "float",
+   "unit": "m/s",
+   "min": 0,
+   "max": 30,
+   "default": 0,
+   "description": "Own forward flight speed along heading_rad."
+  },
+  {
+   "name": "sink_mps",
+   "type": "float",
+   "unit": "m/s",
+   "min": 0,
+   "max": 10,
+   "default": 0,
+   "description": "Own descent speed."
+  },
+  {
+   "name": "radius_m",
+   "type": "float",
+   "unit": "m",
+   "min": 0,
+   "max": 2,
+   "default": 0,
+   "description": "Autorotation orbit radius (samara spiral). 0 for plain drift."
+  },
+  {
+   "name": "spin_hz",
+   "type": "float",
+   "unit": "Hz",
+   "min": -15,
+   "max": 15,
+   "default": 0,
+   "description": "Signed autorotation rate; yaw follows it."
+  },
+  {
+   "name": "sway_m",
+   "type": "float",
+   "unit": "m",
+   "min": 0,
+   "max": 2,
+   "default": 0,
+   "description": "Independent hover amplitude around the common path."
+  },
+  {
+   "name": "sway_hz",
+   "type": "float",
+   "unit": "Hz",
+   "min": 0,
+   "max": 8,
+   "default": 0.6,
+   "description": "Hover rate."
+  },
+  {
+   "name": "flutter_rad",
+   "type": "float",
+   "unit": "rad",
+   "min": 0,
+   "max": 1.57,
+   "default": 0,
+   "description": "Roll amplitude about forward."
+  },
+  {
+   "name": "flutter_hz",
+   "type": "float",
+   "unit": "Hz",
+   "min": 0,
+   "max": 30,
+   "default": 4,
+   "description": "Roll rate."
+  },
+  {
+   "name": "pitch_follow",
+   "type": "float",
+   "unit": "ratio",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "description": "How far pitch follows the climb angle."
+  },
+  {
+   "name": "gather_s",
+   "type": "float",
+   "unit": "s",
+   "min": 0,
+   "max": 600,
+   "default": 3,
+   "description": "Formation members start closing at this absolute time."
+  },
+  {
+   "name": "join_s",
+   "type": "float",
+   "unit": "s",
+   "min": 0.05,
+   "max": 120,
+   "default": 4,
+   "description": "Time to close from spread_m to spacing_m."
+  },
+  {
+   "name": "spread_m",
+   "type": "float",
+   "unit": "m",
+   "min": 0.01,
+   "max": 20,
+   "default": 1,
+   "description": "Formation grid spacing before gathering."
+  },
+  {
+   "name": "spacing_m",
+   "type": "float",
+   "unit": "m",
+   "min": 0.01,
+   "max": 20,
+   "default": 0.3,
+   "description": "Formation grid spacing after gathering."
+  },
+  {
+   "name": "subject",
+   "type": "int",
+   "unit": "id",
+   "min": 0,
+   "max": 2147483647,
+   "default": 0,
+   "description": "Persistent subject identity; with seed it sets the phase. Keep it across edits."
+  },
+  {
+   "name": "slot",
+   "type": "int",
+   "unit": "cell",
+   "min": -1,
+   "max": 24,
+   "default": -1,
+   "description": "-1 solo, otherwise a persistent cell of the 5x5 formation centred on 12."
+  },
+  {
+   "name": "wind_start_mps",
+   "type": "float3",
+   "unit": "m/s",
+   "min": -50,
+   "max": 50,
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "description": "Wind at release, used when no wind is bound. tools bake it from an attached wind."
+  },
+  {
+   "name": "wind_end_mps",
+   "type": "float3",
+   "unit": "m/s",
+   "min": -50,
+   "max": 50,
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "description": "Wind after ramp_s + transition_s, used when no wind is bound."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 6,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0",
+    "preset": "sunlight.dawn-glow"
+   },
+   {
+    "id": "air",
+    "component": "wind.field@0.1.0",
+    "preset": "wind.dandelion-gust"
+   },
+   {
+    "id": "paper",
+    "component": "paper.material@0.1.0",
+    "preset": "paper.windward-cream"
+   },
+   {
+    "id": "drift",
+    "component": "meadow.motion@0.5.0",
+    "preset": "meadow.petal",
+    "controls": {
+     "origin_m": [
+      0,
+      2,
+      0
+     ],
+     "release_s": 1
+    },
+    "attach": {
+     "wind": "air"
+    }
+   },
+   {
+    "id": "glider",
+    "component": "glider.shape@0.1.0",
+    "preset": "glider.windward",
+    "attach": {
+     "material": "paper",
+     "motion": "drift"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "glider"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No GPU timing during L0.5."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Original Aether Library implementation",
+  "history": [
+   {
+    "version": "0.5.0",
+    "change": "First loader registration for L0.5."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:87aedcfb091e3bbbb74b8c33c8b8a7d62ae05bb2d89f2cbc04426229df62dfac"
+}

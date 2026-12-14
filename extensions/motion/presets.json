@@ -1,0 +1,61 @@
+{
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "meadow.valley",
+   "component": "meadow.motion",
+   "version": "0.5.0",
+   "summary": "Samara: sinks at 0.68 m/s while autorotating at 2.3 Hz on a 3.7 cm orbit.",
+   "controls": {
+    "sink_mps": 0.68,
+    "radius_m": 0.037,
+    "spin_hz": 2.3,
+    "flutter_rad": 0.22,
+    "flutter_hz": 3.7
+   }
+  },
+  {
+   "id": "meadow.meadow",
+   "component": "meadow.motion",
+   "version": "0.5.0",
+   "summary": "Firefly hover: slow forward travel, soft sway, light wind follow; a group gathers to 0.32 m.",
+   "controls": {
+    "speed_mps": 0.12,
+    "wind_gain": 0.15,
+    "sway_m": 0.08,
+    "sway_hz": 0.41,
+    "flutter_rad": 0.16,
+    "flutter_hz": 2.7,
+    "pitch_follow": 0.45,
+    "spread_m": 1.4,
+    "spacing_m": 0.32
+   }
+  },
+  {
+   "id": "meadow.petal",
+   "component": "meadow.motion",
+   "version": "0.5.0",
+   "summary": "Petal fall: slow sink with wide flutter and sway.",
+   "controls": {
+    "sink_mps": 0.21,
+    "sway_m": 0.11,
+    "sway_hz": 0.78,
+    "flutter_rad": 0.85,
+    "flutter_hz": 1.5
+   }
+  },
+  {
+   "id": "meadow.crossing",
+   "component": "meadow.motion",
+   "version": "0.5.0",
+   "summary": "Directed flight at 3 m/s with pitch following the climb.",
+   "controls": {
+    "speed_mps": 3,
+    "heading_rad": 1.2,
+    "pitch_follow": 1,
+    "sway_m": 0.19,
+    "flutter_rad": 0.1
+   }
+  }
+ ]
+}

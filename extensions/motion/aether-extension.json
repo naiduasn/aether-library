@@ -1,0 +1,28 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.motion",
+ "version": "0.1.0",
+ "summary": "Opt-in performed motion: cued drift, autorotation, flutter, directed flight and contracting formations, driven by an aether.wind field.",
+ "status": "release candidate, unreleased",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": [{"id": "aether.wind", "version": "0.1.0"}]
+ },
+ "components": [
+  "meadow.motion"
+ ],
+ "presets": "presets.json",
+ "excluded": ["examples/", "README.md", "component.json", "examples.json", "bind.py", "verify.cpp", "test_motion.py", "test_loader.py", "performance.metal", "wind_adapter.metal"],
+ "kinds": {},
+ "acceptance": {
+  "structural": "tools/aetherlib.py check and python -m unittest discover -s extensions/motion",
+  "cpu_and_metal_compile": "test_motion.py and test_loader.py: CPU builds of the exact sources bound to the real wind.field, offline Metal front-end compile; no GPU",
+  "render": "pending: coordinator's sequential verification after all L0.5 PRs merge",
+  "preview_cost": "pending"
+ },
+ "license": {"status": "unselected", "notes": "Original source. No outside code."}
+}
