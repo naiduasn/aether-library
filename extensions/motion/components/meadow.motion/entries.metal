@@ -1,12 +1,8 @@
 // Loader entries for meadow.motion. The composer's MeadowFlightControls (component.json) starts with
 // the meadow_motion::Controls fields in the same order and types, then subject, slot and the two
 // fixed wind samples that the standalone evaluate() takes.
-static_assert(__builtin_offsetof(MeadowFlightControls, spacing_m) == __builtin_offsetof(meadow_motion::Controls, spacing_m),
-              "meadow.motion: loader controls must start with meadow_motion::Controls");
-static_assert(sizeof(MeadowFlightControls) >= sizeof(meadow_motion::Controls), "meadow.motion: controls prefix");
-
 inline meadow_motion::Controls meadow_flight_controls(constant MeadowFlightControls& c) {
-    return *reinterpret_cast<constant meadow_motion::Controls*>(&c);
+    return meadow_motion::Controls{c.origin_m, c.seed, c.release_s, c.ramp_s, c.transition_s, c.wind_gain, c.heading_rad, c.speed_mps, c.sink_mps, c.radius_m, c.spin_hz, c.sway_m, c.sway_hz, c.flutter_rad, c.flutter_hz, c.pitch_follow, c.gather_s, c.join_s, c.spread_m, c.spacing_m};
 }
 
 inline Pose meadow_flight_pose(meadow_motion::Sample s) {

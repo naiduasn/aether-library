@@ -18,17 +18,17 @@ which stay the standalone sources. Loader controls add `subject`, `slot`,
 `wind_start_mps` and `wind_end_mps`; `entries.metal` maps them to `evaluate()`
 and returns a starter `Pose`.
 
-- `meadow_flight_motion(c, t)` is what the composer calls today: the two fixed
+- `meadow_flight_motion(c, t)` is the fallback without an attachment. It uses the fixed
   wind samples from the controls.
 - `meadow_flight_in_wind(c, t, constant WindFieldControls& w)` samples a
   composed `wind.field` instance through `wind_field_view(w)`.
 - The optional `wind` attach slot names the scene's wind. Examples bake
   `wind_start_mps`/`wind_end_mps` from it; `test_loader.py` checks the baked
   values equal the attached field's samples and that `in_wind` equals
-  `evaluate()` with them, bit for bit. The composer does not yet pass attached
-  wind to motion entries, so `meadow_flight_in_wind` waits for that hook.
-- Loader checks do not run `bind.resolve`'s group rules (gather after release,
-  contracting grid, envelope spacing); `test_loader.py` runs them on the examples.
+  `evaluate()` with them, bit for bit. The composer calls the attached field for both
+  the subject pose and the camera anchor. The shared resolver validates
+  formation timing, contraction and spacing for each non-solo slot.
+  The standalone binder also checks group identities and duplicate slots.
 
 [examples/](examples) holds two pinned loader projects: *Released in the Gust*
 (a petal-preset glider in `wind.dandelion-gust`) and *Gathering Pair* (two

@@ -153,12 +153,27 @@ class Loader(unittest.TestCase):
                 members = [i for i in p["instances"] if i["component"].startswith("meadow.motion@")]
                 self.assertTrue(members)
                 for inst in members:
-                    self.assertIn(f"meadow_flight_motion(i_{inst['id']}, t)", r["metal"])
+                    self.assertIn(f"meadow_flight_in_wind(i_{inst['id']}, t, i_{inst['attach']['wind']})", r["metal"])
                     v = r["controls"][inst["id"]]
                     subjects = [[r["controls"][i["id"]]["subject"], r["controls"][i["id"]]["slot"]] for i in members]
                     bind.resolve({"preset": "valley", "subjects": subjects,
                                   "controls": {k: v[k] for k in bind.FIELDS},
                                   "wind_mps": [v["wind_start_mps"], v["wind_end_mps"]]})
+
+    def test_selected_wind_drives_pose_and_anchor(self):
+        p = json.loads((EXT / "examples/released-in-the-gust.json").read_text())
+        p["instances"].append(dict(id="other", component="wind.field@0.1.0", controls={"heading_deg": 180}))
+        path = next(i for i in p["instances"] if i["id"] == "leaf_path")
+        for key in ("air", "other", None):
+            path["attach"] = {"wind": key} if key else {}
+            src = self.lib.compose(p, self.pkg, pinned=False)["metal"]
+            for t in ("t", "i_camera.anchor_time_s"):
+                call = (f"meadow_flight_in_wind(i_leaf_path, {t}, i_{key})" if key
+                        else f"meadow_flight_motion(i_leaf_path, {t})")
+                self.assertIn(call, src)
+        path["controls"].update(slot=2, gather_s=0)
+        with self.assertRaisesRegex(self.lib.Invalid, "gather precedes"):
+            self.lib.compose(p, self.pkg, pinned=False)
 
     def test_baked_wind_is_the_attached_wind_field(self):
         """Real binding: meadow_flight_in_wind() on the composed wind.field equals evaluate() with its two

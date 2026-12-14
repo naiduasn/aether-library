@@ -424,6 +424,13 @@ def resolve(project, pkg):
                 raise Invalid(f"{iid}: {end} must follow {start}")
         if "fade_start_s" in values and values["start_s"] > values["fade_start_s"]:
             raise Invalid(f"{iid}: rain cannot fade before it starts")
+        if m["id"] == "meadow.motion" and values["slot"] >= 0:
+            if values["gather_s"] < values["release_s"]:
+                raise Invalid(f"{iid}: gather precedes release")
+            if values["spread_m"] < values["spacing_m"]:
+                raise Invalid(f"{iid}: formation must contract or hold")
+            if values["spacing_m"] <= 4 * values["radius_m"] + 2 * values["sway_m"]:
+                raise Invalid(f"{iid}: formation envelopes overlap")
         out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
     for iid, inst in out.items():
         m = inst["component"]
@@ -520,13 +527,19 @@ def compose_metal(pkg, insts):
     parts.append(f"float surface_disturbance(float2 p, float t) {{ return {disturb}; }}\n")
     parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
 
+    def pose_call(motion, time):
+        wind = visual[motion]["attach"].get("wind")
+        if wind:
+            return f"{sym(motion)}_in_wind(i_{motion}, {time}, i_{wind})"
+        return f"{sym(motion)}_motion(i_{motion}, {time})"
+
     shapes = by_kind.get("shape", [])
     geometry = by_kind.get("geometry", [])  # from an extension; absent in starter-only scenes
     (light,), (camera,) = by_kind["light"], by_kind["camera"]
     body = [f"    SceneLight L = {sym(light)}_light(i_{light}, t);"]
     for s in shapes + geometry:
         mot = visual[s]["attach"]["motion"]
-        body.append(f"    Pose pose_{s} = {sym(mot)}_motion(i_{mot}, t);")
+        body.append(f"    Pose pose_{s} = {pose_call(mot, 't')};")
     casters = [f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes]
     casters += [f"float4(pose_{g}.pos, {sym(g)}_bound(i_{g}))" for g in geometry]
     if surface:  # only the surface reads casters; a scene without one would leave them unused
@@ -534,7 +547,7 @@ def compose_metal(pkg, insts):
     target = visual[camera]["attach"].get("target")
     if target:
         mot = visual[target]["attach"]["motion"]
-        body.append(f"    Pose anchor = {sym(mot)}_motion(i_{mot}, i_{camera}.anchor_time_s);")
+        body.append(f"    Pose anchor = {pose_call(mot, f'i_{camera}.anchor_time_s')};")
         body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, pose_{target}, anchor);")
     else:
         body.append("    Pose origin = scene_pose(float3(0, 0, 0), float3(0, 0, 1), 0.);")

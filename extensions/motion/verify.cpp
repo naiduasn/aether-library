@@ -23,6 +23,7 @@ inline float3 wind_velocity(const WindControls&, float3 p, float t) {
     return float3(p.y, t, 0);
 }
 #define constant const
+#define WIND_CONSTANT constant
 #include "wind_adapter.metal"
 #undef constant
 
