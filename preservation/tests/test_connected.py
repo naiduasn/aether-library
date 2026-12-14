@@ -7,11 +7,13 @@ project.json and the pinned cache; the reference is Director's prepare() against
 import copy
 import json
 import os
+import py_compile
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -196,11 +198,40 @@ class Connected(unittest.TestCase):
     def test_director_rechecked_after_first_load(self):
         clone = self.tmp / "aether"
         subprocess.run(["git", "clone", "-q", "--local", AETHER, clone], check=True)
-        ap._director(clone)
+        # A copy under an ignored build folder must not inherit the outer checkout.
+        export = clone / "build" / "copy"
+        shutil.copytree(clone / "director", export / "director")
+        (export / "engine").mkdir()
+        shutil.copy(clone / "engine/base.metal", export / "engine")
+        with self.assertRaisesRegex(ap.PreservationError, "root of its git checkout"):
+            ap._director(export)
+        # Simulate timestamp cache staleness after a same-sized source edit.
+        source = clone / "director/revision.py"
+        clean = source.read_bytes()
+        stale = clean.replace(b"def digest(", b"def oldone(")
+        self.assertNotEqual(clean, stale)
+        source.write_bytes(stale)
+        times = source.stat()
+        cache = Path(py_compile.compile(str(source), doraise=True,
+                     invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP))
+        source.write_bytes(clean)
+        os.utime(source, ns=(times.st_atime_ns, times.st_mtime_ns))
+        prefix, no_write = sys.pycache_prefix, sys.dont_write_bytecode
+        self.assertEqual(ap._director(clone)[1], ap._director(AETHER)[1])
+        self.assertTrue(cache.exists())
+        self.assertEqual((sys.pycache_prefix, sys.dont_write_bytecode), (prefix, no_write))
         with (clone / "director/connected.py").open("a") as f:
             f.write("\n# uncommitted change\n")
         with self.assertRaisesRegex(ap.PreservationError, "local changes"):
             ap._director(clone)
+
+    def test_missing_git_is_reported(self):
+        p, proj = self.project("the-last-ferry")
+        ap.pin(p, self.cache, self.refs(proj), director=AETHER)
+        with patch.dict(os.environ, {"PATH": str(self.tmp / "no-binaries")}):
+            report = ap.verify(p, self.cache, AETHER)
+        self.assertFalse(report["ok"])
+        self.assertIn("git", " ".join(report["invalid"]))
 
     def test_sound_only_edit_and_missing_project_invalidate_binding(self):
         p, proj = self.project("the-last-ferry")
@@ -222,6 +253,12 @@ class Connected(unittest.TestCase):
         proj = json.loads((p / "project.json").read_text())
         plain = ap.pin(p, self.cache, self.refs(proj))
         self.assertEqual(ap.pin(p, self.cache, self.refs(proj), director=AETHER), plain)
+        absent = self.tmp / "no-such-director"
+        self.assertTrue(ap.verify(p, self.cache, absent)["ok"])
+        archive = self.tmp / "legacy.zip"
+        sha = ap.pack(p, self.cache, archive, director=absent)
+        self.assertTrue(ap.restore(archive, self.tmp / "dest", self.tmp / "empty",
+                                   expected_sha256=sha, director=absent)["ok"])
         (p / "lock.json").write_text(json.dumps(dict(plain, director={"width": 960})))
         self.assertIn("without connected", " ".join(ap.verify(p, self.cache, AETHER)["invalid"]))
 

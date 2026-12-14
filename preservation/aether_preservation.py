@@ -282,8 +282,17 @@ def _load_director(root: str):
     if not (folder / "connected.py").is_file() or not (base / "engine" / "base.metal").is_file():
         raise PreservationError(f"{root} is not an installed Aether checkout with director/connected.py")
 
+    # The caller may itself be running from a git hook for a different repository.
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"):
+        env.pop(key, None)
+
     def git(*args):
-        r = subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True)
+        try:
+            r = subprocess.run(["git", "--no-optional-locks", "-C", root, *args],
+                               capture_output=True, text=True, env=env)
+        except OSError as e:
+            raise PreservationError(f"cannot run git for Director at {root}: {e}") from None
         if r.returncode:
             raise PreservationError(f"Director at {root} is not a readable git checkout")
         return r.stdout.strip()
@@ -299,13 +308,17 @@ def _load_director(root: str):
     spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
     spec.submodule_search_locations = [str(folder)]
     sys.modules[name] = importlib.util.module_from_spec(spec)
-    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
-    try:
-        module = importlib.import_module(name + ".connected")
-    except Exception as e:
-        raise PreservationError(f"cannot load Director from {root}: {e}") from None
-    finally:
-        sys.dont_write_bytecode = before
+    # -B alone still reads timestamp-valid bytecode. Use an empty cache for
+    # this import so the code we run comes from the source files we hash.
+    with tempfile.TemporaryDirectory() as empty_cache:
+        prefix, no_write = sys.pycache_prefix, sys.dont_write_bytecode
+        try:
+            sys.pycache_prefix, sys.dont_write_bytecode = empty_cache, True
+            module = importlib.import_module(name + ".connected")
+        except Exception as e:
+            raise PreservationError(f"cannot load Director from {root}: {e}") from None
+        finally:
+            sys.pycache_prefix, sys.dont_write_bytecode = prefix, no_write
     files = sorted(Path(m.__file__) for k, m in list(sys.modules.items())
                    if k.startswith(name + ".") and getattr(m, "__file__", None))
     if any(folder.resolve() not in f.resolve().parents for f in files):
@@ -658,7 +671,8 @@ def verify(project: Path, cache: Path, director: Path | None = None) -> dict:
             report["resolved"].append({**dep, "path": str(d)})
     if not report["missing"] and not report["altered"]:
         try:
-            trusted = None if director is None else _director(director, project, cache)
+            trusted = (_director(director, project, cache)
+                       if director is not None and lock.get("director") is not None else None)
         except PreservationError as e:
             report["invalid"] = [str(e)]
         else:
@@ -776,8 +790,6 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         raise PreservationError(f"archive sha256 {digest} != expected {expected_sha256}")
     if project_dest.exists() and any(project_dest.iterdir()):
         raise PreservationError(f"destination not empty: {project_dest}")
-    if director is not None:
-        _director(director, cache, project_dest)  # refuse before anything is staged or written
 
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "x"
@@ -802,6 +814,8 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         lock = _load_json(lock_path)
         if not isinstance(lock, dict) or not isinstance(lock.get("dependencies"), list):
             raise PreservationError("invalid archive dependency lock")
+        if director is not None and lock.get("director") is not None:
+            _director(director, cache, project_dest, stage)  # before writing either destination
         seen_ids = set()
         for dep in lock.get("dependencies", []):
             if not isinstance(dep, dict):
