@@ -44,48 +44,72 @@ bool landscape_grove(constant LandscapeControls& c, float3 o, float3 d,
     return false;
 }
 
+// The water plane is a lower bound everywhere. Sample the endpoint too:
+// a ray can reach water or a nearer bank on the last partial interval.
+float landscape_ground_depth(constant LandscapeControls& c, float3 o, float3 d, float limit) {
+    LandscapeField field{c};
+    float end = limit;
+    if (d.y < 0 && o.y > c.water_m)
+        end = min(end, (c.water_m - o.y) / d.y);
+    float lo = 0.0f, dist = min(0.001f, end);
+    float bankRate = abs(d.x) + 0.035f * c.bend_m * abs(d.z);
+    for (int i = 0; i < 288; ++i) {
+        float3 p = o + dist * d;
+        float b = field.bank(p.xz);
+        // Noise and fb are bounded by one. Skip expensive noise evaluation
+        // above the envelope, including the entire submerged channel.
+        float ceiling = c.water_m + smoothstep(0.0f, 4.0f, b)
+                      + c.relief_m * smoothstep(c.meadow_m, c.meadow_m + c.run_m, b);
+        if (p.y <= ceiling && p.y <= landscape_height(c, p.xz, 0)) {
+            for (int j = 0; j < 16 && dist - lo > 0.001f; ++j) {
+                float mid = (lo + dist) * 0.5f;
+                float3 q = o + mid * d;
+                if (q.y > landscape_height(c, q.xz, 0)) lo = mid;
+                else dist = mid;
+            }
+            return dist;
+        }
+        if (dist >= end) break;
+        if (d.y >= 0 && p.y > c.water_m + 1.0f + c.relief_m) return limit;
+        // Minimum progress reaches 4 km in 285 advances even at zero
+        // clearance. Inside the channel no ground can precede the bank.
+        float stride = max(0.2f + 0.015f * dist, 0.06f * (dist - 250.0f));
+        if (b < 0) stride = max(stride, -b / max(bankRate, 1.e-8f));
+        lo = dist;
+        dist = min(end, dist + stride);
+    }
+    return end;
+}
+
 float3 landscape_shade(constant LandscapeControls& c, float3 o, float3 d, float t, SceneLight L,
                        thread const float4* casters, int count, thread float& depth) {
     LandscapeField field{c};
     float limit = min(depth, 4000.0f);
-    float dist = 0.001f, lo = 0.0f;
+    float dist = landscape_ground_depth(c, o, d, limit);
     float3 n = float3(0, 1, 0);
     float3 albedo = float3(0.26f, 0.39f, 0.12f);
     bool water = false;
-    for (int i = 0; i < 144 && dist < limit; ++i) {
-        float3 p = o + dist * d;
-        float gap = p.y - landscape_height(c, p.xz, t);
-        if (gap <= 0) {
-            for (int j = 0; j < 7; ++j) {
-                float mid = (lo + dist) * 0.5f;
-                float3 q = o + mid * d;
-                if (q.y > landscape_height(c, q.xz, t)) lo = mid;
-                else dist = mid;
-            }
-            depth = dist;
-            float2 xz = o.xz + d.xz * dist;
-            water = field.bank(xz) < 0;
-            if (!water) {
-                float w = max(0.04f, dist * 0.002f);
-                float2 e = float2(w, 0);
-                n = normalize(float3(field(xz-e, w) - field(xz+e, w), 2*w,
-                                     field(xz-e.yx, w) - field(xz+e.yx, w)));
-                albedo = mix(albedo, float3(0.39f, 0.33f, 0.28f),
-                             smoothstep(0.12f, 0.5f, 1.0f - n.y));
-                albedo *= 0.7f + 0.6f * noise(xz * 0.25f);
-            }
-            break;
+    if (dist < limit) {
+        float2 xz = o.xz + d.xz * dist;
+        water = field.bank(xz) < 0;
+        if (!water) {
+            float w = max(0.04f, dist * 0.002f);
+            float2 e = float2(w, 0);
+            n = normalize(float3(field(xz-e, w) - field(xz+e, w), 2*w,
+                                 field(xz-e.yx, w) - field(xz+e.yx, w)));
+            albedo = mix(albedo, float3(0.39f, 0.33f, 0.28f),
+                         smoothstep(0.12f, 0.5f, 1.0f - n.y));
+            albedo *= 0.7f + 0.6f * noise(xz * 0.25f);
         }
-        lo = dist;
-        dist += max(0.03f + 0.003f * dist, field.stepSize(gap, p, dist));
     }
     float species = 0;
-    if (landscape_grove(c, o, d, depth, n, species)) {
+    if (landscape_grove(c, o, d, dist, n, species)) {
         water = false;
         albedo = mix(float3(0.025f, 0.105f, 0.075f), float3(0.12f, 0.27f, 0.08f), species);
-    } else if (depth >= limit) {
+    } else if (dist >= limit) {
         return scene_sky(L, d);
     }
+    depth = dist;
     float3 light = L.zenith * 0.55f + L.sunColor * L.day * max(0.0f, dot(n, L.sun));
     float3 col = albedo * light;
     if (water) {

@@ -1,4 +1,4 @@
-# Landscapes 0.1.0
+# Landscapes 0.1.1
 
 Use the shared extension loader from #9. The [manifest](aether-extension.json)
 pins the starter package. No other extension is required. Both
@@ -7,7 +7,7 @@ are locked, silent projects with a fixed camera, changing sunlight and moving cl
 
 ## Composition
 
-Add `"extensions": ["aether.landscapes@0.1.0"]` to a project with a light and
+Add `"extensions": ["aether.landscapes@0.1.1"]` to a project with a light and
 camera. Copy either example’s valley and sky instances, or use each independently.
 
 * [landscape.surface](components/landscape.surface/component.json) occupies the
@@ -15,7 +15,13 @@ camera. Copy either example’s valley and sky instances, or use each independen
   surface traces from above, shades grass, rock and sky-reflecting water and
   visits up to 96 cells for opaque ellipsoid crowns. The closest hit sets
   scene depth. A miss keeps the sky. Set `occupancy` to zero to remove trees.
-  The 144-step terrain march can miss narrow peaks or distant grazing hits.
+  Soil and crowns share a 4 km limit clipped by incoming depth. The march
+  covers that interval in at most 288 samples plus 16 refinement steps.
+  Finite spacing can still skip narrow peaks or nearly tangent contacts.
+  In a 960 × 540 CPU comparison, Cloud Ridge lost up to four pixels of
+  crest height against a dense reference. Distant ground pixels showing
+  sky fell from 11,023 to 347, including 21 newly missed pixels.
+  See the [camera comparisons and limits](visibility.md).
   Trees can disappear beyond the traversal budget. No trunks, cast shadows,
   subject reflections or water disturbance attachments.
 * [weather.atmosphere](components/weather.atmosphere/component.json) integrates
@@ -109,11 +115,17 @@ python3 extensions/landscapes/check.py --offline "$AETHER_ROOT"
 python3 tools/aetherlib.py check
 ```
 
-Run these commands in a tree with the #9 loader. Before merge, copy this
-directory into a temporary copy of #9. The serial CPU checks use Clang
-vectors, synthetic noise and a stub sky. They test the standalone queries,
-source parity, controls, soil and water depth, tree intersections and cloud
-clipping, including sparse probes inside both example camera views. The
-offline check verifies five source hashes and compiles the public API and
-both composed scenes to temporary AIR. No GPU execution. Actual visual
-quality, engine numerical parity, motion, aliasing and cost remain unverified.
+The CPU suite uses synthetic noise and a stub sky for general queries.
+The offline check verifies five engine source hashes, compiles the public API
+and both composed scenes to temporary AIR, and runs [visibility.cpp](visibility.cpp)
+with the pinned engine noise and fb functions adapted to Clang float vectors.
+It checks first crossings against a 5 mm reference grid, neighboring origins
+and directions, foreground clipping, open water, a true distant crown and
+the traversal budgets. Metal floating-point differences and GPU time remain
+unmeasured. See [the matched proof recipe](visibility.md).
+
+The loader selects one version per extension ID. For original 0.1.0 locks
+use private library commit `08e5d17a44c53c4f5614ba48241ef9afde30bcf1`
+with the original project. To opt in on a copy, update both
+`aether.landscapes` and `landscape.surface` to 0.1.1 and regenerate the lock.
+Weather, standalone queries and the starter package are unchanged.

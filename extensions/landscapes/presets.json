@@ -4,7 +4,7 @@
   {
    "id": "landscape.meadow-valley",
    "component": "landscape.surface",
-   "version": "0.1.0",
+   "version": "0.1.1",
    "summary": "Open meadow and low wooded slopes.",
    "controls": {
     "seed": 37,
@@ -17,7 +17,7 @@
   {
    "id": "landscape.cloud-ridge",
    "component": "landscape.surface",
-   "version": "0.1.0",
+   "version": "0.1.1",
    "summary": "High banks around a broad channel at 120 m.",
    "controls": {
     "seed": 218,
