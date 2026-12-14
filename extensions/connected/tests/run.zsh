@@ -9,7 +9,7 @@ py=$repo/.venv/bin/python; [[ -x $py ]] || py=python3
 out=$(mktemp -d "${SCRATCH:-${TMPDIR:-/tmp}}/agree.XXXXXX")
 trap 'rm -rf $out' EXIT
 PYTHONDONTWRITEBYTECODE=1 $py - $repo $out <<'PY'
-import re, sys
+import os, re, sys
 from pathlib import Path
 repo, out = Path(sys.argv[1]), Path(sys.argv[2])
 sys.path.insert(0, str(repo / "tools"))
@@ -19,7 +19,19 @@ for name in ("the-last-ferry", "skipping-stones", "the-signal"):
     path = repo / "extensions/connected/examples" / f"{name}.json"
     project, world = lib.load_json(path), lib.example_world(path)
     pkg = lib.check_package(repo, [f"{e}@{v}" for e, v in lib.project_extensions(project).items()])
+    if os.environ.get("CURVES") == "1":
+        # Synthetic planning inputs. Preserve non-flat water endpoints and leave a legacy
+        # skip between two curves to exercise both directions of a mixed transition.
+        cpu = lib._Cpu(pkg, lib.resolve(project, pkg, world), world)
+        for motion, acts in world["tracks"].items():
+            for k, a in enumerate(acts):
+                if a["kind"] == "ride" or (k == 1 and a["kind"] == "skip"):
+                    continue
+                a["curve"] = dict(p0=cpu.segment(motion, k, a["start_s"])["pos"],
+                                  p1=cpu.segment(motion, k, a["end_s"])["pos"],
+                                  v0=[.12, .3, .5], v1=[.2, -.1, .4], lift_m=.27)
     metal = lib.compose(project, pkg, world=world)["metal"]
+    (out / f"{name}.metal").write_text(metal)
     head, tail = metal.split("\n// Instances\n")
     chunks = re.split(r"(?m)^(?=// [\w.-]+@\d+\.\d+\.\d+ sha256:)", head)
     kept = [c for c in chunks if c.startswith("// ") and c[3:].split("@")[0] in KEEP]
@@ -40,7 +52,7 @@ for name in ("the-last-ferry", "skipping-stones", "the-signal"):
     for motion, acts in world["tracks"].items():
         marks = sorted({float(a[k]) for a in acts for k in ("start_s", "end_s") if a.get(k) is not None})
         knots = sorted({0., duration, *marks})
-        times = [m + s for m in marks for s in (-.001, .001)]
+        times = [m + s for m in marks for s in (-.001, 0., .001)]
         times += [(a + b) / 2 for a, b in zip(knots, knots[1:])]
         times += [duration * i / 49 for i in range(50)]
         for t in sorted(times):
@@ -62,7 +74,6 @@ if [[ -n ${AETHER_ROOT:-} ]]; then
     want=$($py -c "import json,sys; print(json.load(open(sys.argv[1]))['engine']['base_metal_sha256'])" $repo/aether-package.json)
     [[ $(shasum -a 256 $base | cut -d' ' -f1) == $want ]] || { echo "base.metal does not match $want"; exit 1; }
     for name in the-last-ferry skipping-stones the-signal; do
-        PYTHONDONTWRITEBYTECODE=1 $py -c "import sys; sys.path.insert(0, sys.argv[1] + '/tools'); import aetherlib as l; p = sys.argv[1] + '/extensions/connected/examples/' + sys.argv[2] + '.json'; print(l.compose(l.load_json(p), world=l.example_world(p))['metal'])" $repo $name > $out/$name.metal
         cat $base $out/$name.metal > $out/$name.full.metal
         xcrun -sdk macosx metal -std=metal3.0 -Wno-unused-const-variable -Werror -x metal -c $out/$name.full.metal -o $out/$name.air
         echo "metal compile ok: $name"
