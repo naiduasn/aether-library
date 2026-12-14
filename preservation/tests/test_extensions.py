@@ -20,7 +20,8 @@ import aether_preservation as ap  # noqa: E402
 ROOT = Path(os.environ.get("AETHER_LIBRARY_ROOT") or Path(__file__).resolve().parents[2])
 # motion requires wind; fireflies requires interface. Each pair is named by its example.
 EXAMPLES = {"gust": "extensions/motion/examples/released-in-the-gust.json",
-            "firefly": "extensions/fireflies/examples/the-last-firefly.json"}
+            "firefly": "extensions/fireflies/examples/the-last-firefly.json",
+            "closeup": "extensions/botany/examples/closeup.json"}
 
 
 @unittest.skipUnless((ROOT / "extensions").is_dir(), f"no extensions at {ROOT}")
@@ -81,6 +82,10 @@ class Extensions(unittest.TestCase):
         p, proj = self.project("gust")
         with self.assertRaisesRegex(ap.PreservationError, "load extension"):
             ap.pin(p, self.cache, [("aether.starter", "0.1.0")])
+        # Even a copy discoverable inside the starter cannot satisfy a missing pin.
+        starter = ap._component_dir(self.cache, "aether.starter", "0.1.0")
+        wind = ap._component_dir(self.cache, "aether.wind", "0.1.0")
+        shutil.copytree(wind, starter / "extensions" / "wind")
         with self.assertRaisesRegex(ap.PreservationError, "requires extension"):
             ap.pin(p, self.cache, [r for r in self.refs(proj) if r[0] != "aether.wind"])
 
@@ -100,6 +105,22 @@ class Extensions(unittest.TestCase):
         with self.assertRaises(ap.PreservationError):
             ap.pack(p, self.cache, self.tmp / "wrong.zip")
         self.assertFalse((self.tmp / "wrong.zip").exists())
+
+    def test_incomplete_graph_does_not_blame_intact_dependencies(self):
+        p, proj = self.project("closeup")
+        ap.pin(p, self.cache, self.refs(proj))
+        botany = ap._component_dir(self.cache, "aether.botany", "0.5.0")
+        saved = self.tmp / "saved"
+        botany.rename(saved)
+        missing = ap.verify(p, self.cache)
+        self.assertFalse(missing["ok"])
+        self.assertEqual(missing["missing"], ["aether.botany@0.5.0"])
+        self.assertEqual(missing["altered"], [])
+        saved.rename(botany)
+        (botany / "aether-extension.json").write_text("{")
+        damaged = ap.verify(p, self.cache)
+        self.assertFalse(damaged["ok"])
+        self.assertEqual(damaged["altered"], ["aether.botany@0.5.0"])
 
     def test_newer_cached_version_is_not_substituted(self):
         proj, arch, sha = self.packed("gust")

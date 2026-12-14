@@ -26,6 +26,8 @@ The archive checks reject absolute paths, `..`, backslashes, drive letters, NUL 
 
 ### Extensions (L0.6)
 
+For a film pinned to Landscapes 0.1.0, restore its trusted archive or install the extension from checkout `08e5d17`. Installing 0.1.1 alongside it keeps both versions available. If a dependency is missing or unreadable, `verify()` still checks each remaining pin and defers the cross-package dependency walk until the cache is complete.
+
 A project that names extensions (`"extensions": ["aether.wind@0.1.0", …]`, with `library.extensions` in its L0.1 lock) pins each one in `lock.json` next to the starter. Each extension is an ordinary dependency entry: `id`, `version`, `content_sha256`, `source_digest` (L0.1's `extension_digest`) and `components`. Old starter-only locks are unchanged. Component closures follow dependencies from an extension into the starter, so `scene.interface` is pinned under `aether.starter` when an extension component needs it.
 
 L0.1's loader receives every pinned extension by its cached folder, required extensions first. It never looks up an extension in the library checkout or at another version. An extension that requires one the lock does not pin is refused (`requires extension …, which lock.json does not pin`). So is a project that names an extension the lock does not pin. Pinned extensions are checked together with their package by L0.1's `check_package`. This covers component digests, kinds, presets and the required package digest. Restoring archived extensions also requires a trusted `expected_sha256`, as for packages. Several versions of an extension can share a cache. A restored project always uses the version it pinned.

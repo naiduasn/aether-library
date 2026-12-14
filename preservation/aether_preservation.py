@@ -89,7 +89,7 @@ def _guard_package_paths(root: Path, manifest_name: str = "aether-package.json")
     manifest = _load_json(root / manifest_name)
     cids = manifest.get("components") if isinstance(manifest, dict) else None
     if not isinstance(cids, list):
-        raise PreservationError("aether-package.json must list components")
+        raise PreservationError(f"{manifest_name} must list components")
     for cid in cids:
         if not isinstance(cid, str) or "/" in cid:
             raise PreservationError(f"invalid component folder: {cid!r}")
@@ -138,7 +138,7 @@ def _read_extension(d: Path) -> dict:
     """Describe an L0.5 extension folder on its own: manifest, extension digest and component digests.
 
     L0.1's checks that need the base package (kinds, presets, test scenes, the required package
-    digest) run in `_pinned_errors`, with every pinned package and extension loaded together.
+    digest) run in `_load_pinned`, with every pinned package and extension loaded together.
     """
     _guard_package_paths(d, EXTENSION_FILE)
     lib = trusted_lib()
@@ -517,11 +517,14 @@ def verify(project: Path, cache: Path) -> dict:
             found[ref] = (dep, d, read_descriptor(d))
         except PreservationError:
             found[ref] = (dep, d, None)
-    every = _all_components(x[2] for x in found.values() if x[2])
+    # A missing or unreadable extension can be the only path to another package's
+    # components. Check individual pins regardless, but only walk a complete graph.
+    complete = not report["missing"] and all(desc is not None for _, _, desc in found.values())
+    every = _all_components(desc for _, _, desc in found.values()) if complete else {}
     for ref, (dep, d, desc) in found.items():
         try:
             same = (desc is not None and tree_sha256(d) == dep["content_sha256"] and not _descriptor_problems(desc, dep)
-                    and dep.get("components") == _closure(desc, project, every))
+                    and (not complete or dep.get("components") == _closure(desc, project, every)))
         except PreservationError:
             same = False
         if not same:
