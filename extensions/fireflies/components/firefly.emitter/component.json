@@ -1,0 +1,350 @@
+{
+ "format": "aether.component/0.1",
+ "id": "firefly.emitter",
+ "version": "0.1.0",
+ "kind": "emitter",
+ "summary": "Group of point lights with a parameterized flash. Fly 0 is the hero; the rest answer it on a cue in a wave, lock in phase gradually and release later without a jump. Visible glow and surface illumination are separate.",
+ "symbol": "firefly",
+ "sources": [
+  "firefly.metal"
+ ],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "point-emitters",
+  "phase-lock"
+ ],
+ "attach": {
+  "motion": {
+   "kind": "group-motion",
+   "capability": "group-positions"
+  }
+ },
+ "controls": [
+  {
+   "name": "count",
+   "type": "int",
+   "default": 24,
+   "min": 1,
+   "max": 64,
+   "unit": "1",
+   "description": "Number of flies, hero included. Bounds glow cost per pixel."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 1,
+   "min": 0,
+   "max": 1000000,
+   "unit": "1",
+   "description": "Picks rhythms, answer order and phases. Stable across runs."
+  },
+  {
+   "name": "period_s",
+   "type": "float",
+   "default": 1.6,
+   "min": 0.3,
+   "max": 10,
+   "unit": "s",
+   "description": "Hero flash period. Locked flies take this period."
+  },
+  {
+   "name": "period_jitter",
+   "type": "float",
+   "default": 0.12,
+   "min": 0,
+   "max": 0.15,
+   "unit": "1",
+   "description": "Spread of free running periods, as a fraction of period_s."
+  },
+  {
+   "name": "flash_s",
+   "type": "float",
+   "default": 0.35,
+   "min": 0.05,
+   "max": 3,
+   "unit": "s",
+   "description": "Flash length. At most 0.8 period_s."
+  },
+  {
+   "name": "rise_fraction",
+   "type": "float",
+   "default": 0.3,
+   "min": 0.05,
+   "max": 0.95,
+   "unit": "1",
+   "description": "Peak position inside the flash."
+  },
+  {
+   "name": "rest_level",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 0.2,
+   "unit": "1",
+   "description": "Level between flashes, relative to the peak."
+  },
+  {
+   "name": "hero_start_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Hero's first flash begins. Dark before. Accepts a cue."
+  },
+  {
+   "name": "hero_gain",
+   "type": "float",
+   "default": 1.5,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Hero intensity relative to peak_intensity. 0 keeps an invisible conductor."
+  },
+  {
+   "name": "idle_gain",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Responder level before it answers. 0 keeps the group dark until the cue reaches it."
+  },
+  {
+   "name": "lock_s",
+   "type": "float",
+   "default": 4.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Responders start answering the hero. Accepts a cue."
+  },
+  {
+   "name": "lock_ramp_s",
+   "type": "float",
+   "default": 4.0,
+   "min": 0.1,
+   "max": 60,
+   "unit": "s",
+   "description": "Time for one responder to fall fully into phase. At least 2 period_s, so no phase runs backward."
+  },
+  {
+   "name": "answer_spread_s",
+   "type": "float",
+   "default": 2.0,
+   "min": 0,
+   "max": 60,
+   "unit": "s",
+   "description": "Random extra delay per responder."
+  },
+  {
+   "name": "wave_mps",
+   "type": "float",
+   "default": 2.0,
+   "min": 0.01,
+   "max": 100,
+   "unit": "m/s",
+   "description": "Speed the answer travels outward from the hero's home."
+  },
+  {
+   "name": "answer_lag_s",
+   "type": "float",
+   "default": 0.15,
+   "min": 0,
+   "max": 2,
+   "unit": "s",
+   "description": "Locked responders flash this long after the hero."
+  },
+  {
+   "name": "release_s",
+   "type": "float",
+   "default": 30.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Responders begin to drift back to their own rhythm, in the same wave. Accepts a cue."
+  },
+  {
+   "name": "release_ramp_s",
+   "type": "float",
+   "default": 3.0,
+   "min": 0.1,
+   "max": 60,
+   "unit": "s",
+   "description": "Time for one responder to let go."
+  },
+  {
+   "name": "color",
+   "type": "float3",
+   "default": [
+    0.6,
+    1.0,
+    0.15
+   ],
+   "min": 0,
+   "max": 1,
+   "unit": "linear rgb",
+   "description": "Emission colour, scene-linear."
+  },
+  {
+   "name": "peak_intensity",
+   "type": "float",
+   "default": 0.004,
+   "min": 0,
+   "max": 0.5,
+   "unit": "linear*m^2",
+   "description": "Full-flash illuminance at 1 m on a facing surface, scene-linear."
+  },
+  {
+   "name": "body_radius_m",
+   "type": "float",
+   "default": 0.006,
+   "min": 0.001,
+   "max": 0.05,
+   "unit": "m",
+   "description": "Radius of the lit body. Visible core size when resolved."
+  },
+  {
+   "name": "halo_m",
+   "type": "float",
+   "default": 0.12,
+   "min": 0,
+   "max": 1,
+   "unit": "m",
+   "description": "Radius of the visible halo in the air around the body."
+  },
+  {
+   "name": "halo_gain",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Halo energy relative to the core. Visible only; never lights surfaces."
+  },
+  {
+   "name": "glow_max",
+   "type": "float",
+   "default": 8.0,
+   "min": 0.1,
+   "max": 64,
+   "unit": "linear",
+   "description": "Cap on glow radiance added to one ray by one fly."
+  },
+  {
+   "name": "light_range_m",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.05,
+   "max": 10,
+   "unit": "m",
+   "description": "Illumination falls smoothly to zero at this distance."
+  },
+  {
+   "name": "light_near_m",
+   "type": "float",
+   "default": 0.05,
+   "min": 0.01,
+   "max": 1,
+   "unit": "m",
+   "description": "Illumination stops rising closer than this. Bounds brightness on nearby leaves."
+  },
+  {
+   "name": "light_count",
+   "type": "int",
+   "default": 4,
+   "min": 0,
+   "max": 8,
+   "unit": "1",
+   "description": "Flies, hero first, that light surfaces. Bounds lighting cost. At most count."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 20,
+  "cues": {
+   "answer": 6,
+   "let_go": 15
+  },
+  "instances": [
+   {
+    "id": "meadow",
+    "component": "hover.motion@0.1.0"
+   },
+   {
+    "id": "flies",
+    "component": "firefly.emitter@0.1.0",
+    "attach": {
+     "motion": "meadow"
+    },
+    "controls": {
+     "lock_s": {
+      "cue": "answer"
+     },
+     "release_s": {
+      "cue": "let_go"
+     }
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "Hard hold: no renders or GPU timing during the L0.5 PR phase.",
+  "bound": "Glow: count <= 64 point tests per ray, each culled beyond 4 halo radii. Illumination: light_count <= 8 lights per shaded point.",
+  "measure": "Frame time at 960x402, 2 shutter samples, 64 flies, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "references": [
+   {
+    "repository": "https://github.com/gokayfem/glsl-studies",
+    "commit": "1dd7db63d48a661fd8d94471dfb5574ec6803c52",
+    "path": "collective/lib/01_fireflies_finding_a_rhythm.glsl",
+    "sha256": "fc555dbd2082b4589065ba60157e4b6a77eec825d3bcb128916928db420eb942",
+    "license": "MIT, Copyright (c) 2026 Gökay Aydoğan",
+    "use": "read for ideas only; no code, constants or tables copied",
+    "ideas": [
+     "each fly keeps its own phase and is pulled toward a group phase while a lock weight is raised",
+     "a short bright flash with a dim rest between flashes"
+    ],
+    "differences": [
+     "upstream mixes phase linearly toward a spatial group phase, which jumps when the lock changes; here the offset is fixed at each fly's lock time so the phase stays continuous",
+     "upstream wraps time every 3 s; here film time is absolute",
+     "upstream bakes 106 screen-space positions; here positions come from a separate motion in metres",
+     "upstream uses an exp2(cos) pulse, Hoskins float hash and an ACES fit; here a sin^2 bump, an integer hash and no tone curve"
+    ]
+   }
+  ],
+  "adapted": [
+   {
+    "repository": "https://github.com/aappleby/smhasher",
+    "commit": "07bb4de10a63e8cc2e1724865454eba635742383",
+    "path": "src/MurmurHash3.cpp",
+    "sha256": "30f121ed155ebf336af398aabb7d8d157afdfafc8d981e7b48d2a1ceb4b63e4e",
+    "symbols": [
+     "fmix32"
+    ],
+    "lines": "68-77",
+    "license": "public domain (file header: placed in the public domain by Austin Appleby)",
+    "use": "the five-step 32-bit finalizer, renamed and typed for Metal; seed and index mixing around it is original"
+   }
+  ],
+  "notes": "Written for L0.5D. The phase model, pulse, glow and illumination are original. Only MurmurHash3's public-domain fmix32 is reused.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First proposal for The Last Firefly and One Wish."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": [
+   "fmix32: MurmurHash3, public domain, Austin Appleby. No notice required; credited in the source header."
+  ]
+ },
+ "digest": "sha256:ebbe50ce54d1e97914dd4964c3ec75df95d168af155e72c8ad4499d3f375b8c2"
+}

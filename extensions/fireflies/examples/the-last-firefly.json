@@ -1,0 +1,57 @@
+{
+ "format": "aether.project/0.1",
+ "title": "The Last Firefly",
+ "summary": "One light flashes alone over a dark meadow. The meadow answers in a wave from it, falls into its rhythm, and lets go at the end.",
+ "duration_s": 48,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "extensions": [
+  "aether.fireflies@0.1.0"
+ ],
+ "cues": {
+  "first_light": 3.0,
+  "meadow_answers": 14.0,
+  "let_go": 38.0
+ },
+ "instances": [
+  {
+   "id": "meadow",
+   "component": "hover.motion@0.1.0",
+   "preset": "hover.meadow"
+  },
+  {
+   "id": "fireflies",
+   "component": "firefly.emitter@0.1.0",
+   "preset": "firefly.last-firefly",
+   "attach": {
+    "motion": "meadow"
+   },
+   "controls": {
+    "hero_start_s": {
+     "cue": "first_light"
+    },
+    "lock_s": {
+     "cue": "meadow_answers"
+    },
+    "release_s": {
+     "cue": "let_go"
+    }
+   }
+  }
+ ],
+ "host": "Light, camera, ground and grass come from the starter and L0.5C/E. Glow is added to camera rays; light_count flies light the grass through firefly_illuminance.",
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "firefly.emitter": "firefly.emitter@0.1.0 sha256:ebbe50ce54d1e97914dd4964c3ec75df95d168af155e72c8ad4499d3f375b8c2",
+   "hover.motion": "hover.motion@0.1.0 sha256:cb538735dd1930b5dbf569081b31fd714f34711e35c223bc192c1784575d1bbf"
+  },
+  "extensions": {
+   "aether.fireflies": "aether.fireflies@0.1.0 sha256:06d0a88758f68be73cf5164f219f6266d71c9c8b1686469a8446ebf3388182df"
+  }
+ }
+}

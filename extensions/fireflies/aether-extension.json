@@ -1,0 +1,59 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.fireflies",
+ "version": "0.1.0",
+ "summary": "Opt-in L0.5D extension: an emissive subject whose flashes lock in phase to one hero on a cue and release later, with a separate bounded wander motion.",
+ "status": "extension proposal, unreleased",
+ "opt_in": "Not part of aether.starter. The starter package, its digest and both starter films are unchanged.",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": []
+ },
+ "engine_helpers": "none: sources need only metal_stdlib and the generated FireflyControls and HoverControls structs",
+ "components": [
+  "firefly.emitter",
+  "hover.motion"
+ ],
+ "presets": "presets.json",
+ "excluded": [
+  "examples/",
+  "check/",
+  "fireflies.py",
+  "test_fireflies.py",
+  "README.md"
+ ],
+ "kinds": {
+  "emitter": {
+   "entries": [
+    "pulse",
+    "glow",
+    "illuminance"
+   ],
+   "signature": "FireflyState <symbol>_pulse(constant C& c, int i, float t, float distance_m); float3 <symbol>_glow(constant C& c, float3 o, float3 d, float3 pos, float intensity, float pixel_rad, float depth); float3 <symbol>_illuminance(constant C& c, float3 p, float3 n, float3 pos, float intensity)",
+   "description": "Indexed group of point emitters. Glow is visible radiance added along a camera ray; illuminance lights surfaces. Added kind; no existing kind is replaced."
+  },
+  "group-motion": {
+   "entries": [
+    "home",
+    "position"
+   ],
+   "signature": "float3 <symbol>_home(constant C& c, int i); float3 <symbol>_position(constant C& c, int i, float t, float3 carry_m)",
+   "description": "Indexed group positions in metres that know nothing about light. Added kind; an L0.5F motion with the same inputs can stand in."
+  }
+ },
+ "acceptance": {
+  "structural": "python -m unittest discover -s extensions/fireflies",
+  "cpu_and_compile": "extensions/fireflies/check/run.zsh",
+  "integration": "pending: shared loader (L0.5A), wind carry (L0.5B), motion inputs (L0.5F)",
+  "render": "pending: coordinator's sequential pass after all L0.5 PRs merge",
+  "preview_cost": "pending"
+ },
+ "license": {
+  "status": "unselected",
+  "notes": "Original code, license unselected. fmix32 is from MurmurHash3, placed in the public domain by Austin Appleby. No glsl-studies code is included; the firefly study was read for ideas only."
+ }
+}

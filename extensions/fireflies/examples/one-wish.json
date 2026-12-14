@@ -1,0 +1,57 @@
+{
+ "format": "aether.project/0.1",
+ "title": "One Wish",
+ "summary": "A valley twinkles at dusk. As the blown seed crosses it, the fireflies pull together behind it in one breath, then scatter back into their own rhythms.",
+ "duration_s": 36,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "extensions": [
+  "aether.fireflies@0.1.0"
+ ],
+ "cues": {
+  "seed_crosses": 12.0,
+  "wish_made": 22.0
+ },
+ "instances": [
+  {
+   "id": "valley",
+   "component": "hover.motion@0.1.0",
+   "preset": "hover.valley"
+  },
+  {
+   "id": "fireflies",
+   "component": "firefly.emitter@0.1.0",
+   "preset": "firefly.one-wish",
+   "attach": {
+    "motion": "valley"
+   },
+   "controls": {
+    "hero_start_s": {
+     "cue": "seed_crosses",
+     "offset_s": -4.0
+    },
+    "lock_s": {
+     "cue": "seed_crosses"
+    },
+    "release_s": {
+     "cue": "wish_made"
+    }
+   }
+  }
+ ],
+ "host": "The hero is invisible (hero_gain 0): it only sets the beat. wave_mps should match the seed's ground speed from L0.5F so the lock follows the seed; valley drift can come from L0.5B wind through carry_m.",
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "firefly.emitter": "firefly.emitter@0.1.0 sha256:ebbe50ce54d1e97914dd4964c3ec75df95d168af155e72c8ad4499d3f375b8c2",
+   "hover.motion": "hover.motion@0.1.0 sha256:cb538735dd1930b5dbf569081b31fd714f34711e35c223bc192c1784575d1bbf"
+  },
+  "extensions": {
+   "aether.fireflies": "aether.fireflies@0.1.0 sha256:06d0a88758f68be73cf5164f219f6266d71c9c8b1686469a8446ebf3388182df"
+  }
+ }
+}

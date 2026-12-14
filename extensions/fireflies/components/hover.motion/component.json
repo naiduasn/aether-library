@@ -1,0 +1,141 @@
+{
+ "format": "aether.component/0.1",
+ "id": "hover.motion",
+ "version": "0.1.0",
+ "kind": "group-motion",
+ "summary": "Indexed group of small fliers wandering within a bounded disc around stable homes in a box. Member 0 lives at hero_home. Independent of light.",
+ "symbol": "hover",
+ "sources": [
+  "hover.metal"
+ ],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "group-positions"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "center",
+   "type": "float3",
+   "default": [
+    0,
+    0.7,
+    0
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "Centre of the box of homes."
+  },
+  {
+   "name": "extent",
+   "type": "float3",
+   "default": [
+    4,
+    0.35,
+    4
+   ],
+   "min": 0,
+   "max": 500,
+   "unit": "m",
+   "description": "Half size of the box of homes on each axis."
+  },
+  {
+   "name": "hero_home",
+   "type": "float3",
+   "default": [
+    0,
+    0.9,
+    1.5
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "Home of member 0, the hero."
+  },
+  {
+   "name": "wander_m",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 5,
+   "unit": "m",
+   "description": "Largest horizontal distance from home."
+  },
+  {
+   "name": "lift_m",
+   "type": "float",
+   "default": 0.12,
+   "min": 0,
+   "max": 2,
+   "unit": "m",
+   "description": "Largest vertical distance from home."
+  },
+  {
+   "name": "wander_hz",
+   "type": "float",
+   "default": 0.15,
+   "min": 0.01,
+   "max": 2,
+   "unit": "Hz",
+   "description": "Typical wander rate. Each member varies by +-30 %."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 7,
+   "min": 0,
+   "max": 1000000,
+   "unit": "1",
+   "description": "Picks homes, rates and phases. Stable across runs."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 10,
+  "instances": [
+   {
+    "id": "meadow",
+    "component": "hover.motion@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "Hard hold: no renders or GPU timing during the L0.5 PR phase.",
+  "bound": "Constant work per member: 5 hashes and 6 sines."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "adapted": [
+   {
+    "repository": "https://github.com/aappleby/smhasher",
+    "commit": "07bb4de10a63e8cc2e1724865454eba635742383",
+    "path": "src/MurmurHash3.cpp",
+    "sha256": "30f121ed155ebf336af398aabb7d8d157afdfafc8d981e7b48d2a1ceb4b63e4e",
+    "symbols": [
+     "fmix32"
+    ],
+    "lines": "68-77",
+    "license": "public domain (file header: placed in the public domain by Austin Appleby)",
+    "use": "the five-step 32-bit finalizer, renamed and typed for Metal; seed and index mixing around it is original"
+   }
+  ],
+  "notes": "Written for L0.5D as a default group motion. Swap for an L0.5F motion with the same home/position inputs.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First proposal."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": [
+   "fmix32: MurmurHash3, public domain, Austin Appleby."
+  ]
+ },
+ "digest": "sha256:cb538735dd1930b5dbf569081b31fd714f34711e35c223bc192c1784575d1bbf"
+}
