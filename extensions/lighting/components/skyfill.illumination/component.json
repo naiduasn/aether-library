@@ -67,7 +67,7 @@
    "min": 0,
    "max": 3,
    "unit": "ratio",
-   "description": "Initial RGB multiplier on zenith and horizon."
+   "description": "Initial RGB multiplier on zenith and horizon, also used as relative paper tint."
   },
   {
    "name": "sky_to",
@@ -80,7 +80,7 @@
    "min": 0,
    "max": 3,
    "unit": "ratio",
-   "description": "Final RGB multiplier on zenith and horizon."
+   "description": "Final RGB multiplier on zenith and horizon, also used as relative paper tint."
   },
   {
    "name": "environment",
@@ -89,7 +89,7 @@
    "min": 0,
    "max": 1,
    "unit": "ratio",
-   "description": "Fraction of authored water reflection and paper fill driven by sky."
+   "description": "Blend water toward the incident sky and paper toward the relative tint clamped to [0, 2]. White preserves the paper palette."
   },
   {
    "name": "reflection",
@@ -125,7 +125,7 @@
    "min": 0.01,
    "max": 64,
    "unit": "radiance",
-   "description": "Upper bound per linear channel on additional light."
+   "description": "Per-channel cap on summed local irradiance and reflected glow before material response and Fresnel, respectively."
   }
  ],
  "test_scene": {
@@ -157,5 +157,5 @@
  "license": {
   "status": "unselected"
  },
- "digest": "sha256:19c4b87d8f174d9dfd2476860973a14f508a747beb4082a8e61d451d535b12c4"
+ "digest": "sha256:5fc7d5cc0be58e0edca3afe4eaaff01e0f7fd9b48746ced849d53ae4ed71123b"
 }

@@ -7,7 +7,9 @@ bool skyfill_blocked(float3 o, float3 d, float t, thread const Pose* poses, floa
 // Nearest subject along d shaded, or col on a miss; depth is the limit in and the hit distance out.
 float3 skyfill_subjects(float3 o, float3 d, float t, SceneLight L, thread const Pose* poses, thread float& depth, float3 col);
 float3 skyfill_local(float3 p, float3 n, float t, thread const Pose* poses);  // firefly irradiance, local_gain and limit applied
-float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth);  // visible emitters along a ray
+// Visible emitters along a ray from o; depth is the nearest hit from o. eye_distance is the camera's
+// distance to o, so a reflected fly's footprint follows the full camera->water->source path.
+float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth, float eye_distance);
 
 constant float SKYFILL_ETA = 1.333;  // water's refractive index
 // Solid-angle integral of scene_sky's sun disc and aureole per unit sunColor * day: 2.5 pi / 900 + about .024.
@@ -191,7 +193,7 @@ float3 skyfill_lake(constant LakeControls& c, constant SkyfillControls& s, float
         if (reach > 0. && s.reflection > 0.) {
             float hit = reach;
             float3 seen = skyfill_subjects(p, r, t, L, poses, hit, env);
-            float3 glow = skyfill_emitter_glow(p, r, t, pixel_rad, hit);
+            float3 glow = skyfill_emitter_glow(p, r, t, pixel_rad, hit, u);
             env = mix(env, seen, s.reflection) + s.reflection * min(glow, float3(s.limit));
         }
     } else

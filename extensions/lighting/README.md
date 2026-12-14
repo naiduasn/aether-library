@@ -38,10 +38,16 @@ stay with their existing owners.
   The sky reflection excludes the sun disc. Its energy enters through a
   single slope-filtered glint, substantially dimmer than the starter glitter.
   Glint and directional shadow strength fade smoothly over the last 1.15°
-  of solar elevation.
-* `environment` blends the authored water tint toward sky radiance and
-  modulates the existing paper palette by normal direction. Matte, glow
-  shell and botany already sample the sky. Local diffuse light uses the
+  of solar elevation. The camera sky keeps its visible sun disc during this fade.
+* `environment` blends the authored water tint toward sky radiance.
+  Folded paper already has a day/night palette. For both camera and mirror
+  hits, multiply its shaded colour by a blend from white to the animated
+  RGB multiplier, clamped per channel to [0, 2] before blending. White
+  endpoints or zero environment leave the palette unchanged even under
+  a black sky. This scales the whole baked paper response, including its
+  markings. It needs no division by sky radiance. Matte, glow shell and
+  botany already sample the sky.
+* Local diffuse light is added after tinting. It uses the
   paper tint with fold attenuation, matte albedo, shell colour or plant
   part finish. Set `local_gain` to zero to remove all local irradiance while
   keeping visible emitters. The first `light_count` members of each group
@@ -62,8 +68,12 @@ between arbitrary subjects by the sun are outside this component. Local rays
 check geometry and source height. They can cross intervening wave crests.
 Reflection visibility samples up to 96 steps over 200 m and can miss thin
 crests. The far horizon blends into the sky. Pixel footprint uses the
-rig focal control and Director width, or 960 on legacy projects. Check
-directed lens overrides at integration. Check silhouettes, especially
+rig focal control and Director width, or 960 on legacy projects. Directed
+cameras use the live focal with engine `20f30c9`. A reflected fly's core
+uses the camera-to-water distance plus the source distance projected onto
+the outgoing ray. The visibility interval starts strictly at the water
+point and ends at the nearest blocker. This footprint approximates a flat
+mirror locally and ignores focusing by curved waves. Check silhouettes, especially
 where a reed or a partially submerged hull crosses a bright reflection.
 
 ## Offline evidence
@@ -101,15 +111,30 @@ uses Director prepare with seek checks, compiles eight scenes with the
 engine front and back ends, then tests archive restoration of both full A
 projects into independent empty caches. No media is produced.
 
-On the 64-azimuth CPU sweep at each of four slopes, the largest full
-receiver-depth error against 4 mm spaced samples was 0.24%. Preview reached
-15.59% at slope −.015 and missed the first crest by over 2% on 36 of those
-64 rays. Use full quality for visibility decisions. This sweep covers
-default waves and slopes down to −.015. Even full quality can miss the
-first crest on taller waves or closer to the horizon, where the finite
-march can place a hit metres beyond the first crossing. The single-ray green
-change at peak was 1.44572 open, zero blocked and 0.00006615 from local
-light alone. These are CPU diagnostics, independent of encoding and exposure.
+At 2 m eye height, 64 azimuths at each of four slopes and one shutter
+time gave a worst full-quality depth error of 0.24% against a 4 mm march.
+Preview reached 15.59% at slope −.015 and missed the first crest by over
+2% on 36 of 64 rays. At **0.6 m eye height**, slope −.015 and three times,
+one of 192 full-quality rays landed 6.825 m late (28.38%). These are
+sampled errors. Both the finite march and reference can miss narrow tips.
+
+The reflected-ray test compares spheres before and beyond broad crests.
+The independent review's denser 2 mm scan found 10 leaks in 109 crest
+crossings, with underwater intervals of 16–114 mm on the missed rays.
+This remains a limitation for grazing angles, tall waves and thin crests.
+The primary and reflected depth searches are unchanged in this revision.
+
+The camera and mirror paper probes exercise two differently scaled
+gliders at seven times. The flat-water footprint probe uses one fly
+150 m from camera to water and 50 m farther along the outgoing ray,
+with a 0.001 radian pixel and no glow clipping. Across 64 subpixel phases
+the direct and reflected energy ranges were both 0.702–1.372 times the
+analytic source energy. Filtering only the outgoing leg gave 0–15.383.
+This checks the core width and sampling variation. It does not cover
+a halo cut by the waterline or animated multi-source flicker.
+
+The single-ray green change at peak was 1.44572 open, zero blocked and
+0.00006615 from local light alone. These are CPU diagnostics, independent of encoding and exposure.
 
 ## M2 comparison after review and merge only
 

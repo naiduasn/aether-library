@@ -65,6 +65,7 @@ float surface_disturbance(F2, float) { return 0.f; }
 // Mock callbacks: subjects are red spheres (centre, radius), independent of the casters unless a test says so.
 static std::vector<F4> subjects;
 static F3 local_e = {0, 0, 0}, glow = {0, 0, 0};
+static F3 mirror_origin, mirror_dir;
 static int n_blocked = 0, n_subjects = 0, n_glow = 0;
 static const F3 RED = {.9f, 0.f, 0.f};
 static float sphere_hit(F3 o, F3 d, F4 k) {
@@ -81,11 +82,12 @@ bool skyfill_blocked(F3 o, F3 d, float, const Pose*, float depth) {
 }
 F3 skyfill_subjects(F3 o, F3 d, float, SceneLight, const Pose*, float& depth, F3 col) {
     n_subjects++;
+    mirror_origin = o; mirror_dir = d;
     for (F4 k : subjects) { float u = sphere_hit(o, d, k); if (u > 0 && u < depth) { depth = u; col = RED; } }
     return col;
 }
 F3 skyfill_local(F3, F3, float, const Pose*) { return local_e; }
-F3 skyfill_emitter_glow(F3, F3, float, float, float) { n_glow++; return glow; }
+F3 skyfill_emitter_glow(F3, F3, float, float, float, float) { n_glow++; return glow; }
 
 static int failures = 0;
 #define CHECK(ok, ...) do { if (!(ok)) { if (++failures <= 40) { printf("FAIL "); printf(__VA_ARGS__); printf("\n"); } } } while (0)
@@ -150,6 +152,30 @@ int main() {
         printf("INFO q=%d wavy depth at dy=-.6,-.2,-.06,-.015: worst rel %.4f %.4f %.4f %.4f, >2%% of 64: %d %d %d %d\n",
                q, worst[0], worst[1], worst[2], worst[3], late[0], late[1], late[2], late[3]);
         CHECK(worst[0] < .02f && worst[1] < .02f && (q == 0 || (worst[2] < .02f && worst[3] < .02f)), "q=%d steep wavy depth error %g %g", q, worst[0], worst[1]);
+    }
+
+    // Low camera stress case. Count late hits separately from the 2 m sweep.
+    // A 4 mm reference can itself miss a narrower tip.
+    {
+        int late = 0;
+        float worst = 0, metres = 0;
+        F3 low = float3(0, .6f, 0);
+        for (float t : {0.f, 1.3f, 7.7f}) for (int i = 0; i < 64; ++i) {
+            F3 d = ray(-.015f, i * TAU / 64);
+            float got = shade(base, low, d, L, nullptr, 0, fill(1), t).depth;
+            float ref = 0;
+            for (int j = 1; j <= 20000; ++j) {
+                F3 p = low + (.004f*j)*d;
+                if (p.y <= lake_height(base, p.xz, t)) { ref = .004f*j; break; }
+            }
+            CHECK(ref > 0 && got > 0 && got < 80, "low camera missed water");
+            if (ref <= 0) continue;
+            late += got > 1.02f*ref;
+            worst = max(worst, (got-ref)/ref);
+            metres = max(metres, got-ref);
+        }
+        printf("INFO q=1 eye=.6 slope=-.015: late >2%% %d/192, worst %.4f (%.3f m)\n", late, worst, metres);
+        CHECK(late <= 2 && worst < .30f, "low-camera crest loss increased");
     }
 
     // 2. Grazing, horizon, sun low and high, eye above and under water: finite colour and depth.
@@ -223,6 +249,24 @@ int main() {
         CHECK(step < .01f, "q=%d sunset step %.4f", q, step);
     }
 
+    // 3c. Isolate the shadowed body at sunset. A bare water ray has
+    // sunlit == 1 and cannot detect a missing fade on sunShare.
+    for (int q : {0, 1}) {
+        auto c = flat(base); c.glitter = c.foam = 0;
+        SceneLight above = light(.0002f, 1), below = light(-.0002f, 1);
+        F3 target = float3(0, 0, 4), look = simd::normalize(target-eye);
+        F4 caster = mk4(target + above.sun * 3.f, 1.f);
+        subjects = {caster};
+        auto receiver = [&](SceneLight sun) {
+            return shade(c, eye, look, sun, &caster, 1, fill(q)).col;
+        };
+        float step = diff(receiver(above), receiver(below));
+        CHECK(step < .0002f, "q=%d sunset shadow jump %g", q, step);
+        CHECK(sum(receiver(below) - receiver(light(.10f, 1))) > .001f, "q=%d missing caster shadow", q);
+        printf("INFO q=%d sunset shadow step %.8f\n", q, step);
+        subjects.clear();
+    }
+
     // 4. Shadow and contact on flat water. Receiver straight ahead of the eye at (0, 0, 4).
     const auto f = flat(base);
     const F3 at = float3(0, 0, 4), d = simd::normalize(at - eye);
@@ -263,6 +307,22 @@ int main() {
         CHECK(n_blocked == 1 && sum(open1 - hit) > 1.e-3f, "traced sun shadow missing");
         subjects.clear();
         CHECK(abs(sum(open1 - with(aloft, f, fill(1)))) < .01f * sum(open1 - hit), "sun shadow without a traced hit");  // AO remains
+    }
+
+    // With the sun down and no secondary subject, only contact AO can
+    // account for this difference. Both the off switch and height matter.
+    for (int q : {0, 1}) {
+        auto c = f; c.glitter = c.foam = 0;
+        auto night = light(-.4f, 0.f);
+        auto shadow = [&](float y, float contact) {
+            auto s = fill(q); s.contact = contact;
+            F4 caster = float4(0, y, 4, .5f);
+            return shade(c, eye, d, night, &caster, 1, s).col;
+        };
+        F3 bare = shade(c, eye, d, night, nullptr, 0, fill(q)).col;
+        CHECK(sum(bare-shadow(.3f, 1)) > .003f, "q=%d no ambient contact", q);
+        CHECK(diff(bare, shadow(.3f, 0)) < 1.e-6f, "q=%d residual ambient contact", q);
+        CHECK(diff(bare, shadow(10.f, 1)) < .00005f, "q=%d elevated proxy still dark", q);
     }
 
     // 5. Caster motion: no pops in x, y or z; co-moving caster and eye give the same shading.
@@ -319,6 +379,45 @@ int main() {
         SceneLight other = L; other.zenith = float3(3, 0, 0); other.horizon = float3(0, 3, 0);
         CHECK(diff(shade(c, eye, d, L, nullptr, 0, none).col, shade(c, eye, d, other, nullptr, 0, none).col) < 1.e-6f,
               "environment=0 still follows the sky");
+    }
+
+    // 7. A broad intervening wave must hide the subject beyond it while
+    // allowing one in front. Find crossings independently at 2 mm spacing
+    // along the actual reflected ray, outside the origin filter.
+    {
+        int checked = 0;
+        auto c = base; c.foam = 0;
+        F3 low = float3(0, .6f, 0);
+        for (float slope : {-.2f, -.12f, -.08f, -.05f})
+            for (int i = 0; i < 256; ++i) {
+                F3 look = ray(slope, i*TAU/256);
+                n_subjects = 0;
+                auto sample = [&]() { return shade(c, low, look, L, nullptr, 0, fill(1)); };
+                Hit bare = sample();
+                if (!n_subjects || mirror_dir.y <= 0) continue;
+                float first = 0;
+                for (int j = 1; j <= 1000; ++j) {
+                    float w = .002f*j;
+                    F3 p = mirror_origin + mirror_dir*w;
+                    if (p.y > .33f) break;
+                    if (p.y >= lake_height(c, p.xz, 1.3f)) {
+                        if (first > 0) break;
+                    } else if (first == 0) {
+                        first = w;
+                    } else if (w-first >= .15f) {
+                        if (first < .10f) break;
+                        subjects = {mk4(mirror_origin + mirror_dir*(first+.18f), .02f)};
+                        CHECK(diff(sample().col, bare.col) < 1.e-6f, "subject leaked through broad crest");
+                        subjects = {mk4(mirror_origin + mirror_dir*(.5f*first), .02f)};
+                        CHECK(diff(sample().col, bare.col) > .001f, "near subject lost to crest");
+                        subjects.clear();
+                        ++checked;
+                        break;
+                    }
+                }
+            }
+        printf("INFO broad crest pairs %d\n", checked);
+        CHECK(checked > 0, "no intervening crests exercised");
     }
 
     printf("%s: %d failure(s)\n", failures ? "FAILED" : "passed", failures);

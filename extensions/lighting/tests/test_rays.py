@@ -1,4 +1,5 @@
 """Analytic single rays through the actual generated subject, water and emitter functions."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -17,6 +18,21 @@ def synthetic():
     del p["connected"]
     p["instances"] = [i for i in p["instances"] if not i["component"].startswith("sound.")]
     return p
+
+
+def run_probe(probe, project=None):
+    """Compile the generated scene plus probe as C++ and run it."""
+    src = lib.compose(synthetic() if project is None else project, pinned=False)["metal"]
+    # The CPU probe varies scene constants between calls to the same compiled functions.
+    src = re.sub(r"^constant (\w+ i_)", r"\1", src, flags=re.M)
+    src = re.sub(r"(?<![\w.])((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)(?![\w.])", r"\1f", src)
+    preamble = (HERE / "lake_harness.cpp").read_text().split('#include "composed.h"')[0]
+    with tempfile.TemporaryDirectory(dir=os.environ.get("SCRATCH")) as tmp:
+        cpp = Path(tmp) / "probe.cpp"
+        cpp.write_text(preamble + ADAPTER + src + probe)
+        exe = cpp.with_suffix("")
+        subprocess.run(["clang++", "-std=c++17", "-O1", str(cpp), "-o", str(exe)], check=True)
+        subprocess.run([str(exe)], check=True)
 
 
 class Rays(unittest.TestCase):
@@ -45,17 +61,11 @@ class Rays(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "darwin", "Apple SIMD headers required")
     def test_mirror_control(self):
-        src = lib.compose(synthetic(), pinned=False)["metal"]
-        # The CPU probe varies scene constants between calls to the same compiled functions.
-        src = re.sub(r"^constant (\w+ i_)", r"\1", src, flags=re.M)
-        src = re.sub(r"(?<![\w.])((?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)(?![\w.])", r"\1f", src)
-        preamble = (HERE / "lake_harness.cpp").read_text().split('#include "composed.h"')[0]
-        with tempfile.TemporaryDirectory() as tmp:
-            probe = Path(tmp) / "probe.cpp"
-            probe.write_text(preamble + ADAPTER + src + PROBE)
-            exe = probe.with_suffix("")
-            subprocess.run(["clang++", "-std=c++17", "-O1", str(probe), "-o", str(exe)], check=True)
-            subprocess.run([str(exe)], check=True)
+        run_probe(PROBE)
+
+    @unittest.skipUnless(sys.platform == "darwin", "Apple SIMD headers required")
+    def test_reflected_emitter(self):
+        run_probe(EMITTER_PROBE)
 
 
 ADAPTER = """
@@ -127,3 +137,115 @@ int main(){
            open.y-off.y, blocked.y-dark.y, local.y-off.y);
 }
 """
+
+EMITTER_PROBE = r"""
+#include <cassert>
+// Flat water at y=0. The camera sees a fly 200 m away along the folded path: 150 m to the water, 50 m on,
+// which holds the fly 6.7 m up, clear of the pixel grid, so no sampled ray meets water behind it.
+static const float T=.105f, PIX=.001f;
+static F3 eye=float3(0,20,0), water=float3(0,0,sqrt(150.f*150.f-400.f));
+static F3 mirrored(F3 v){ return float3(v.x,-v.y,v.z); }
+// One camera ray through pixel offset (a,b), seen directly (virtual source) and off the water.
+static void rays(F3 lamp, float a, float b, float& direct, float& refl, float footprint=1.f){
+    F3 d=normalize(water-eye+length(water-eye)*float3(a,b,0));
+    float u=-eye.y/d.y;
+    i_home.hero_home=mirrored(lamp);
+    direct=scene_emitter_glow(eye,d,T,PIX,1.e5f).y;
+    i_home.hero_home=lamp;
+    refl=skyfill_emitter_glow(eye+u*d,mirrored(d),T,PIX,1.e5f,footprint*u).y;
+}
+int main(){
+    assert(abs(surface_height(water.xz,T))<1.e-6f);
+    i_lamp.glow_max=1.e9f;  // an energy check must not clip
+    F3 out_dir=mirrored(normalize(water-eye));
+    F3 lamp=water+50.f*out_dir;
+    float S=length(water-eye)+50.f;
+    i_home.hero_home=lamp;
+    assert(length(hover_position(i_home,0,T,float3(0))-lamp)<1.e-5f);  // the fly is where we put it
+    float I=firefly_pulse_directed(i_lamp,0,T,0.f,lamp).intensity;
+    float total=I*i_lamp.color.y*(1.f+i_lamp.halo_gain);
+    assert(total>0 && i_lamp.body_radius_m<.5f*PIX*S);  // the fly is subpixel
+
+    // Pixel-grid energy over 64 subpixel phases, relative to the source's analytic energy.
+    float lo[3]={9,9,9}, hi[3]={0,0,0}, mean[3]={0,0,0}, worst=0, peak=0;
+    for(int px=0;px<8;px++) for(int py=0;py<8;py++){
+        float sum[3]={0,0,0};
+        for(int x=-6;x<6;x++) for(int y=-6;y<6;y++){
+            float a=(x+px/8.f)*PIX, b=(y+py/8.f)*PIX, direct, refl, unused, leg;
+            rays(lamp,a,b,direct,refl);
+            rays(lamp,a,b,unused,leg,0.f);  // negative control: footprint from the water->source leg only
+            worst=max(worst,abs(refl-direct)); peak=max(peak,direct);
+            sum[0]+=direct; sum[1]+=refl; sum[2]+=leg;
+        }
+        for(int i=0;i<3;i++){
+            float e=sum[i]*sq(PIX*S)/total;
+            lo[i]=min(lo[i],e); hi[i]=max(hi[i],e); mean[i]+=e/64;
+        }
+    }
+    printf("energy direct %.3f [%.3f, %.3f], reflected %.3f [%.3f, %.3f], leg-only %.3f [%.3f, %.3f]; "
+           "worst per-ray error %.5f of peak\n", mean[0],lo[0],hi[0], mean[1],lo[1],hi[1], mean[2],lo[2],hi[2],
+           worst/peak);
+    assert(worst<.005f*peak);
+    for(int i=0;i<2;i++) assert(abs(mean[i]-1)<.01f && lo[i]>.6f && hi[i]<1.4f);
+    assert(lo[2]<.3f && hi[2]>2.f);  // without eye_distance the fly twinkles out between pixels
+
+    // Exercise the actual lake dispatch too. A callback-only test would
+    // miss an incorrect camera distance supplied by the receiver.
+    {
+        Pose screen=rest_motion(i_stand,T);
+        screen.pos=float3(50,0,0);
+        F4 proxy=mk4(screen.pos,.095f);
+        SceneLight L=sunlight_light(i_sun,T);
+        float direct, reflected;
+        rays(lamp,0,0,direct,reflected);
+        auto receiver=[&](float power){
+            i_lamp.peak_intensity=power;
+            float z=1.e5f;
+            F3 col=skyfill_lake(i_lake,i_fill,eye,normalize(water-eye),T,L,&proxy,1,&screen,PIX,z);
+            assert(abs(z-150.f)<.001f);
+            return col.y;
+        };
+        float off=receiver(0.f), on=receiver(.04f);
+        float expected=direct*skyfill_fresnel(out_dir.y);
+        assert(expected>.1f && abs(on-off-expected)<.001f*expected);
+    }
+
+    // Blockers: depth is measured from the water point, not the camera.
+    F3 r=out_dir;
+    auto glow=[&](F3 pos,float depth){
+        i_home.hero_home=pos;
+        return skyfill_emitter_glow(water,r,T,PIX,depth,150.f).y;
+    };
+    assert(glow(lamp,50.1f)>0 && glow(lamp,49.9f)==0);
+    // Behind the reflection origin, including a footprint-wide miss just behind it.
+    F3 high=float3(0,5,0);  // raised origin, so the water check cannot hide a missing guard
+    for(F3 pos : {high-10.f*r, high-.001f*r+float3(.01f,0,0)}){
+        i_home.hero_home=pos;
+        assert(pos.y>0 && skyfill_emitter_glow(high,r,T,PIX,1.e5f,150.f).y==0);
+    }
+    // Below water: the same ray and fly glow without the water, but not reflected.
+    r=normalize(float3(0,-.05f,1));
+    F3 sunk=water+10.f*r;
+    i_home.hero_home=sunk;
+    assert(sunk.y<0 && scene_emitter_glow(water,r,T,PIX,1.e5f).y>0 && glow(sunk,1.e5f)==0);
+
+    // Local light: no light from below water, even onto a receiver facing it; then the per-channel limit.
+    Pose p=rest_motion(i_stand,T);
+    p.pos=float3(50,0,0);  // screen out of the way
+    F3 at=float3(0,0,0), up=float3(0,1,0);
+    i_fill.local_gain=1; i_fill.limit=64;
+    i_home.hero_home=float3(0,-.3f,.1f);
+    assert(firefly_illuminance(i_lamp,at,-up,i_home.hero_home,I).y>0 && skyfill_local(at,-up,T,&p).y==0);
+    i_home.hero_home=float3(0,.3f,.1f);
+    F3 free=skyfill_local(at,up,T,&p);
+    assert(free.y>0 && free.y<64);
+    i_fill.limit=.5f*free.y;
+    F3 capped=skyfill_local(at,up,T,&p);
+    for(int i=0;i<3;i++) assert(abs(capped[i]-min(free[i],i_fill.limit))<1.e-7f);
+    assert(capped.y<free.y);
+}
+"""
+
+
+if __name__ == "__main__":
+    unittest.main()

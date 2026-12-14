@@ -1349,11 +1349,10 @@ def lighting_subjects(visual, subjects, fill, emitters):
         if (s.t < 1.e6 && u > 0. && u < depth) {{"""
             if material != "paper.material":
                 raise Invalid("skyfill needs paper.material on folded shapes")
-            shade = f"""float3 n = p.right*s.n.x + p.up*s.n.y + p.fwd*s.n.z;
-            float3 base = {symbol(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
-            col = skyfill_paper(i_{fill}, L, n, base);"""
+            shade = f"""float3 base = {symbol(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
+            col = skyfill_paper(i_{fill}, t, base);"""
             albedo = f"i_{mat}.tint * s.tone * mix(1., .13 + .55*s.open*s.open, s.cavity)"
-            point, normal = "o + u*d", "n"
+            point, normal = "o + u*d", "p.right*s.n.x + p.up*s.n.y + p.fwd*s.n.z"
         else:
             head += f"""
         SurfaceHit h = {symbol(item)}_hit(i_{item}, lo, ld, t);
@@ -1414,8 +1413,11 @@ def compose_emitters(visual, emitters, fill=None):
         glow.append(loop(f"i_{e}.count", f"g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad, depth)"))
         acc = f"e += {es}_illuminance(i_{e}, p, n, pos, s.intensity)"
         if fill:
-            reflected.append(loop(f"i_{e}.count", f"""if (s.intensity > 0. && pos.y > surface_height(pos.xz, t))
-                g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad, depth)"""))
+            # Reflected footprint: o is the water point, so widen pixel_rad until the core spans the whole
+            # camera->water->source path, eye_distance + out, rather than the water->source leg alone.
+            reflected.append(loop(f"i_{e}.count", f"""float out = dot(pos - o, d);  // water->source along the reflected ray
+            if (s.intensity > 0. && out > 0. && out < depth && pos.y > surface_height(pos.xz, t))
+                g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad * (eye_distance + out) / out, depth)"""))
             acc = f"""float3 incident = {es}_illuminance(i_{e}, p, n, pos, s.intensity);
             if (any(incident > 0.)) {{
                 float3 to_light = pos - p;
@@ -1435,7 +1437,7 @@ float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float de
     float3 g = 0.;
 {"".join(glow)}    return g;
 }}
-float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {{
+float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth, float eye_distance) {{
     float3 g = 0.;
 {"".join(reflected)}    return g;
 }}
