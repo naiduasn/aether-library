@@ -211,6 +211,18 @@ int main() {
         printf("INFO q=%d peak radiance bare %.3f, with glitter and foam %.3f\n", q, peak, glint);
     }
 
+    // 3b. Sunset: wavy water must not pop as the sun crosses the horizon.
+    for (int q : {0, 1}) {
+        float step = 0;
+        for (int i = 0; i < 4000; i++) {
+            F3 d = ray(-.01f - (i % 100) * .005f, (i / 100 - 20) * .01f), e = float3(0, 2, (i % 9) * .7f);
+            step = max(step, diff(shade(base, e, d, light(2.e-4f, 1), nullptr, 0, fill(q)).col,
+                                  shade(base, e, d, light(-2.e-4f, 1), nullptr, 0, fill(q)).col));
+        }
+        printf("INFO q=%d sunset step %.6f\n", q, step);
+        CHECK(step < .01f, "q=%d sunset step %.4f", q, step);
+    }
+
     // 4. Shadow and contact on flat water. Receiver straight ahead of the eye at (0, 0, 4).
     const auto f = flat(base);
     const F3 at = float3(0, 0, 4), d = simd::normalize(at - eye);

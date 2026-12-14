@@ -144,7 +144,10 @@ float3 skyfill_lake(constant LakeControls& c, constant SkyfillControls& s, float
         sunlit = skyfill_blocked(p, L.sun, t, poses, SKYFILL_FAR) ? 0. : 1.;
 
     // Water body: authored upwelling colour; the sun's share of it, at most .6, falls in shadow.
-    float sunShare = .6 * ss(-.05, .25, L.sun.y);
+    // Tilted facets can still face a setting sun. Fade both direct terms
+    // through the last 1.15 degrees so the visibility cutoff is continuous.
+    float sunVisibility = ss(0., .02, L.sun.y);
+    float sunShare = .6 * ss(-.05, .25, L.sun.y) * sunVisibility;
     float3 body = deep * mix(1., (1. - sunShare * (1. - sunlit)) * (1. - ao), k);
     float3 alb = .05 * c.deep_day / max(max(c.deep_day.x, c.deep_day.y), max(c.deep_day.z, 1.e-4));  // ~5% diffuse
     body += alb * skyfill_local(p, n, t, poses) / PI;
@@ -196,7 +199,7 @@ float3 skyfill_lake(constant LakeControls& c, constant SkyfillControls& s, float
     float3 col = mix(body, env, F);
 
     // Sun glint: one microfacet lobe over the slopes too fine for the normal, shadowed like the body.
-    float glint = mix(1., sunlit, k);  // contact = 0 leaves the glint unshadowed too
+    float glint = sunVisibility * mix(1., sunlit, k);
     if (L.sun.y > 0. && glint > 0.) {
         float3 h = normalize(L.sun + v);
         float nh = max(dot(n, h), 1.e-4), c2 = nh * nh;

@@ -37,6 +37,8 @@ stay with their existing owners.
   starter, receiver depth uses the trace octaves and rings affect normals.
   The sky reflection excludes the sun disc. Its energy enters through a
   single slope-filtered glint, substantially dimmer than the starter glitter.
+  Glint and directional shadow strength fade smoothly over the last 1.15°
+  of solar elevation.
 * `environment` blends the authored water tint toward sky radiance and
   modulates the existing paper palette by normal direction. Matte, glow
   shell and botany already sample the sky. Local diffuse light uses the
@@ -102,7 +104,10 @@ projects into independent empty caches. No media is produced.
 On the 64-azimuth CPU sweep at each of four slopes, the largest full
 receiver-depth error against 4 mm spaced samples was 0.24%. Preview reached
 15.59% at slope −.015 and missed the first crest by over 2% on 36 of those
-64 rays. Use full quality for visibility decisions. The single-ray green
+64 rays. Use full quality for visibility decisions. This sweep covers
+default waves and slopes down to −.015. Even full quality can miss the
+first crest on taller waves or closer to the horizon, where the finite
+march can place a hit metres beyond the first crossing. The single-ray green
 change at peak was 1.44572 open, zero blocked and 0.00006615 from local
 light alone. These are CPU diagnostics, independent of encoding and exposure.
 
