@@ -379,6 +379,20 @@ def check_package(root=ROOT, extensions=()):
 
 # Composition --------------------------------------------------------------------------------------
 
+def check_emitter(component_id, v, where):
+    """Cross-control rules the per-control ranges cannot express."""
+    if component_id != "firefly.emitter":
+        return
+    if v["release_s"] <= v["lock_s"]:
+        raise Invalid(f"{where}: release_s must follow lock_s")
+    if v["lock_ramp_s"] < 2 * v["period_s"]:
+        raise Invalid(f"{where}: lock_ramp_s must be at least 2 period_s, or a catching-up phase could run backward")
+    if v["flash_s"] > 0.8 * v["period_s"]:
+        raise Invalid(f"{where}: flash_s must be at most 0.8 period_s")
+    if v["light_count"] > v["count"]:
+        raise Invalid(f"{where}: light_count cannot exceed count")
+
+
 def resolve(project, pkg):
     """Return instances with merged controls: defaults, then preset, then project values with cues resolved."""
     cues = project.get("cues", {})
@@ -431,6 +445,7 @@ def resolve(project, pkg):
                 raise Invalid(f"{iid}: formation must contract or hold")
             if values["spacing_m"] <= 4 * values["radius_m"] + 2 * values["sway_m"]:
                 raise Invalid(f"{iid}: formation envelopes overlap")
+        check_emitter(m["id"], values, iid)
         out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
     for iid, inst in out.items():
         m = inst["component"]
@@ -526,6 +541,9 @@ def compose_metal(pkg, insts):
     height = f"{sym(surface)}_height(i_{surface}, p, t) + surface_disturbance(p, t)" if surface else "0."
     parts.append(f"float surface_disturbance(float2 p, float t) {{ return {disturb}; }}\n")
     parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
+    emitters = by_kind.get("emitter", [])  # from an extension; absent in starter-only scenes
+    if emitters:
+        parts.append(compose_emitters(visual, emitters))
 
     def pose_call(motion, time):
         wind = visual[motion]["attach"].get("wind")
@@ -577,15 +595,50 @@ def compose_metal(pkg, insts):
         SurfaceHit h = {sym(g)}_hit(i_{g}, scene_local(ray.o - p.pos, p), scene_local(ray.d, p), t);
         if (h.t < depth) {{
             depth = h.t;
-            col = {sym(mat)}_shade(i_{mat}, hit_to_world(h, p), ray.d, L, t);
+            col = {sym(mat)}_shade(i_{mat}, hit_to_world(h, p), ray.d, L, t);{emitter_light(visual, mat) if emitters else ""}
         }}
     }}""")
     for a in by_kind.get("atmosphere", []):
         body.append(f"    col = {sym(a)}_apply(i_{a}, col, ray.o, ray.d, depth, t, L);")
+    if emitters:
+        # ponytail: the engine does not pass the frame width to shade(); assume the 960 px preview, so at
+        # larger widths an unresolved fly spans a few pixels rather than shimmering. Pass the width to upgrade.
+        focal = f"i_{camera}.focal" if any(c["name"] == "focal" for c in visual[camera]["component"]["controls"]) else "1."
+        body.append(f"    col += scene_emitter_glow(ray.o, ray.d, t, 1. / ({focal} * 960.), depth);")
     body.append("    return col;")
     parts.append("\nstruct SceneData {\n    uint unused;\n};\n")
     parts.append("float3 shade(float2 uv, float t, constant SceneData& data) {\n" + "\n".join(body) + "\n}\n")
     return "".join(parts)
+
+
+def compose_emitters(visual, emitters):
+    """Hooks for the emitter kind: glow along a camera ray and illuminance on a surface point, summed over
+    every emitter instance. Each member reads its position from the attached group-motion at absolute time t;
+    its answer distance is the fixed distance between its home and the hero's (member 0) home."""
+    glow, light = [], []
+    for e in emitters:
+        es, m = visual[e]["component"]["symbol"], visual[e]["attach"]["motion"]
+        ms = visual[m]["component"]["symbol"]
+        def loop(n, acc):
+            return (f"        for (int i = 0; i < {n}; i++) {{\n"
+                    f"            float3 home = {ms}_home(i_{m}, i), pos = {ms}_position(i_{m}, i, t, float3(0.));\n"
+                    f"            auto s = {es}_pulse_directed(i_{e}, i, t, length(home - {ms}_home(i_{m}, 0)), home);\n"
+                    f"            {acc};\n        }}\n")
+        glow.append(loop(f"i_{e}.count", f"g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad, depth)"))
+        light.append(loop(f"min(i_{e}.light_count, i_{e}.count)", f"e += {es}_illuminance(i_{e}, p, n, pos, s.intensity)"))
+    return ("\n// Emitters: visible glow on camera rays, illuminance for surfaces\n"
+            "float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {\n"
+            "    float3 g = 0.;\n" + "".join(glow) + "    return g;\n}\n"
+            "float3 scene_emitter_light(float3 p, float3 n, float t) {\n"
+            "    float3 e = 0.;\n" + "".join(light) + "    return e;\n}\n")
+
+
+def emitter_light(visual, mat):
+    """Diffuse reflection of emitter light from a geometry hit: albedo * E / PI."""
+    # Shading reports no albedo, so use its albedo control when it has one, else mid grey.
+    has = any(c["name"] == "albedo" and c["type"] == "float3" for c in visual[mat]["component"]["controls"])
+    albedo = f"i_{mat}.albedo" if has else "float3(.5)"
+    return f"\n            SurfaceHit w = hit_to_world(h, p);\n            col += {albedo} * scene_emitter_light(w.p, w.n, t) / PI;"
 
 
 def compose_sound(insts, rate, duration=None):

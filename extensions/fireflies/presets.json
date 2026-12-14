@@ -1,0 +1,46 @@
+{
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "firefly.last-firefly",
+   "component": "firefly.emitter",
+   "version": "0.1.0",
+   "summary": "One bright light flashing alone in the dark. The meadow stays dark until the answer reaches it, then joins slowly, one flash behind.",
+   "controls": {"count": 48, "period_s": 1.8, "flash_s": 0.4, "rise_fraction": 0.25, "hero_gain": 2.0, "idle_gain": 0.0,
+                "lock_ramp_s": 5.0, "answer_spread_s": 1.5, "wave_mps": 1.5, "answer_lag_s": 0.2, "release_ramp_s": 6.0,
+                "light_count": 6}
+  },
+  {
+   "id": "firefly.one-wish",
+   "component": "firefly.emitter",
+   "version": "0.1.0",
+   "summary": "A whole valley twinkling on its own. An invisible beat pulls it together as the seed passes, then lets go.",
+   "controls": {"count": 64, "seed": 11, "period_s": 1.2, "period_jitter": 0.15, "flash_s": 0.25, "rest_level": 0.04,
+                "hero_gain": 0.0, "idle_gain": 1.0, "lock_ramp_s": 3.0, "answer_spread_s": 0.8, "wave_mps": 6.0,
+                "answer_lag_s": 0.0, "release_ramp_s": 4.0, "peak_intensity": 0.003, "halo_m": 0.25,
+                "light_range_m": 1.0, "light_count": 2}
+  },
+  {
+   "id": "firefly.free-twinkle",
+   "component": "firefly.emitter",
+   "version": "0.1.0",
+   "summary": "Ambient fireflies that never synchronize within a film. Each keeps its own rhythm.",
+   "controls": {"idle_gain": 1.0, "hero_gain": 1.0, "lock_s": 598.0, "release_s": 599.0}
+  },
+  {
+   "id": "hover.meadow",
+   "component": "hover.motion",
+   "version": "0.1.0",
+   "summary": "Knee to chest height over a 10 m by 9 m meadow that starts 1.5 m in front of the origin. The hero hovers nearest, at the front.",
+   "controls": {"center": [0, 0.7, 6.5], "extent": [5, 0.35, 4.5], "hero_home": [0, 0.62, 2.0], "wander_m": 0.3}
+  },
+  {
+   "id": "hover.valley",
+   "component": "hover.motion",
+   "version": "0.1.0",
+   "summary": "Sparse fliers across a 60 m valley floor, drifting slowly.",
+   "controls": {"center": [0, 2.0, 20], "extent": [30, 1.5, 30], "hero_home": [0, 3.0, 20], "wander_m": 0.8, "lift_m": 0.3,
+                "wander_hz": 0.08, "seed": 23}
+  }
+ ]
+}
