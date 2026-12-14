@@ -275,6 +275,9 @@ def _project_errors(project: Path, package_dirs: dict) -> list[str]:
     proj = _aether_project(project)
     exts = [d for d in package_dirs.values() if _is_extension(d)]
     if proj is not None:
+        # Older composers ignore the connected timeline and would verify a different film.
+        if "connected" in proj:
+            return ["project.json: connected projects require a Director world"]
         base = (proj.get("library") or {}).get("package")
     elif exts:
         base = ((_load_json(Path(exts[0]) / EXTENSION_FILE).get("requires") or {}).get("package") or {}).get("id")

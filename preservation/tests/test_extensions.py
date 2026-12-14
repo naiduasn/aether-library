@@ -84,6 +84,23 @@ class Extensions(unittest.TestCase):
         with self.assertRaisesRegex(ap.PreservationError, "requires extension"):
             ap.pin(p, self.cache, [r for r in self.refs(proj) if r[0] != "aether.wind"])
 
+    def test_connected_timeline_is_never_verified_as_legacy(self):
+        p, proj = self.project("gust")
+        refs = self.refs(proj)
+        ap.pin(p, self.cache, refs)
+        original = (p / "lock.json").read_bytes()
+        proj["connected"] = {"events": {"later": {"after": "missing", "offset_s": 1}}}
+        (p / "project.json").write_text(json.dumps(proj))
+        with self.assertRaisesRegex(ap.PreservationError, "Director world"):
+            ap.pin(p, self.cache, refs)
+        self.assertEqual((p / "lock.json").read_bytes(), original)
+        report = ap.verify(p, self.cache)
+        self.assertFalse(report["ok"])
+        self.assertIn("Director world", " ".join(report["invalid"]))
+        with self.assertRaises(ap.PreservationError):
+            ap.pack(p, self.cache, self.tmp / "wrong.zip")
+        self.assertFalse((self.tmp / "wrong.zip").exists())
+
     def test_newer_cached_version_is_not_substituted(self):
         proj, arch, sha = self.packed("gust")
         newer = self.tmp / "wind-newer"
