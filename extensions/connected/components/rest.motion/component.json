@@ -1,0 +1,113 @@
+{
+ "format": "aether.component/0.1",
+ "id": "rest.motion",
+ "version": "0.1.0",
+ "kind": "motion",
+ "summary": "A subject at rest at a fixed position and heading, the usual base pose before a track.",
+ "symbol": "rest",
+ "sources": [
+  "rest.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "rest"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "position_m",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "World position, Y up."
+  },
+  {
+   "name": "heading_rad",
+   "type": "float",
+   "default": 0,
+   "min": -6.284,
+   "max": 6.284,
+   "unit": "rad",
+   "description": "Heading; positive turns +Z toward +X."
+  },
+  {
+   "name": "roll_rad",
+   "type": "float",
+   "default": 0,
+   "min": -3.1416,
+   "max": 3.1416,
+   "unit": "rad",
+   "description": "Roll about the heading."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "extensions": [
+   "aether.interface@0.1.0",
+   "aether.connected@0.1.0"
+  ],
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "still",
+    "component": "rest.motion@0.1.0"
+   },
+   {
+    "id": "look",
+    "component": "matte.shading@0.1.0"
+   },
+   {
+    "id": "body",
+    "component": "ellipsoid.geometry@0.1.0",
+    "attach": {
+     "material": "look",
+     "motion": "still"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "body"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing before the L0.6 PRs are reviewed and merged.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Written for L0.6.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First release candidate for L0.6."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:73ba20561fba0452c23cee20dfd74e9e89550507f90500b53b03395102ac2aeb"
+}

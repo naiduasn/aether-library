@@ -1,0 +1,29 @@
+{
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "contact-rings.pebble",
+   "component": "contact-rings.effect",
+   "version": "0.1.0",
+   "summary": "Small, crisp rings from a skipping pebble.",
+   "controls": {
+    "speed_mps": 0.3,
+    "life_s": 2.2,
+    "wavelength_m": 0.03,
+    "strength_m": 0.005
+   }
+  },
+  {
+   "id": "contact-rings.seed",
+   "component": "contact-rings.effect",
+   "version": "0.1.0",
+   "summary": "A faint ring from a seed touching still water.",
+   "controls": {
+    "speed_mps": 0.12,
+    "life_s": 1.8,
+    "wavelength_m": 0.015,
+    "strength_m": 0.0012
+   }
+  }
+ ]
+}

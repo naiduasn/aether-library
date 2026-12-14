@@ -1,0 +1,68 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.connected",
+ "version": "0.1.0",
+ "summary": "Director-scheduled interactions: moving anchors, settle and ride, turns toward a target, water skips with contact rings, and linked sound.",
+ "status": "release candidate, unreleased",
+ "contract": "world/1",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  },
+  "extensions": [
+   {
+    "id": "aether.interface",
+    "version": "0.1.0"
+   }
+  ]
+ },
+ "components": [
+  "track.interface",
+  "rest.motion",
+  "contact-rings.effect"
+ ],
+ "presets": "presets.json",
+ "excluded": [
+  "examples/",
+  "tests/",
+  "README.md"
+ ],
+ "kinds": {},
+ "anchors": {
+  "boat.shape": {
+   "deck": {
+    "local": [
+     0,
+     0.05,
+     0.33
+    ],
+    "scale": "scale_m",
+    "description": "Inside the hull ahead of the sail, just above the design waterline, because the lake surface passes through the open hull. Placed for the default hull proportions."
+   }
+  },
+  "hover.motion": {
+   "center": {
+    "control": "center",
+    "description": "The group's fixed centre."
+   }
+  },
+  "firefly.emitter": {
+   "center": {
+    "via": "motion",
+    "description": "The centre of the attached group motion."
+   }
+  }
+ },
+ "acceptance": {
+  "structural": "python tools/aetherlib.py check and python -m unittest discover -s extensions/connected/tests",
+  "cpu_and_metal": "extensions/connected/tests/run.zsh: native CPU build of the composed tracks against the Python reference, then an offline Metal compile with AETHER_ROOT set; no GPU",
+  "render": "pending: coordinator's sequential pass after review and merge",
+  "preview_cost": "pending"
+ },
+ "license": {
+  "status": "unselected",
+  "notes": "Native code only. No outside code is included."
+ }
+}

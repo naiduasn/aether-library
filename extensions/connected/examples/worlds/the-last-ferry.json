@@ -1,0 +1,83 @@
+{
+ "version": 1,
+ "width": 960,
+ "tracks": {
+  "seed_rest": [
+   {
+    "kind": "settle",
+    "start_s": 3.5,
+    "end_s": 7.0,
+    "target": {
+     "instance": "boat",
+     "anchor": "deck",
+     "offset": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    "height_m": 0.35
+   },
+   {
+    "kind": "ride",
+    "start_s": 7.0,
+    "end_s": 12.0,
+    "target": {
+     "instance": "boat",
+     "anchor": "deck",
+     "offset": [
+      0.0,
+      0.0,
+      0.0
+     ]
+    }
+   }
+  ]
+ },
+ "contacts": {
+  "land": {
+   "subject": "seed_rest",
+   "target": {
+    "instance": "boat",
+    "anchor": "deck",
+    "offset": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "time_s": 7.0
+  }
+ },
+ "order": [
+  "paper",
+  "breeze",
+  "lake",
+  "green",
+  "husk",
+  "landing_note",
+  "lapping",
+  "mist",
+  "reed_root0",
+  "reed_root1",
+  "reed_root2",
+  "reed_root3",
+  "resolve",
+  "rustle",
+  "sun",
+  "float",
+  "reed0",
+  "reed1",
+  "reed2",
+  "reed3",
+  "boat",
+  "camera",
+  "seed_rest",
+  "seed"
+ ],
+ "cues": {
+  "gust": 3.0,
+  "lift": 3.5,
+  "land": 7.0
+ }
+}

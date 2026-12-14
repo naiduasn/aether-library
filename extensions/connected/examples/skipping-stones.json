@@ -1,0 +1,254 @@
+{
+ "format": "aether.project/0.1",
+ "title": "Skipping Stones",
+ "duration_s": 10,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "extensions": [
+  "aether.interface@0.1.0",
+  "aether.connected@0.1.0"
+ ],
+ "cues": {
+  "throw": 1.5
+ },
+ "connected": {
+  "events": {
+   "touch1": {
+    "after": "throw",
+    "offset_s": 0.7
+   },
+   "touch2": {
+    "after": "touch1",
+    "offset_s": 0.55
+   },
+   "touch3": {
+    "after": "touch2",
+    "offset_s": 0.45
+   }
+  },
+  "tracks": {
+   "pebble_hand": [
+    {
+     "kind": "skip",
+     "start": "throw",
+     "end": "touch1",
+     "target": {
+      "instance": "lake",
+      "anchor": "surface",
+      "offset": [
+       -1.1,
+       0,
+       0.1
+      ]
+     },
+     "height_m": 0.4
+    },
+    {
+     "kind": "skip",
+     "end": "touch2",
+     "target": {
+      "instance": "lake",
+      "anchor": "surface",
+      "offset": [
+       -0.35,
+       0,
+       0.18
+      ]
+     },
+     "height_m": 0.22
+    },
+    {
+     "kind": "skip",
+     "end": "touch3",
+     "target": {
+      "instance": "lake",
+      "anchor": "surface",
+      "offset": [
+       0.25,
+       0,
+       0.24
+      ]
+     },
+     "height_m": 0.1
+    },
+    {
+     "kind": "sink",
+     "velocity_mps": [
+      0.04,
+      -0.03,
+      0.0
+     ]
+    }
+   ]
+  },
+  "locks": {
+   "camera": {
+    "distance_m": 2.6,
+    "yaw_rad": -0.5
+   }
+  }
+ },
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.clearing",
+   "controls": {
+    "ramp_start_s": 0,
+    "ramp_end_s": 10
+   }
+  },
+  {
+   "id": "lake",
+   "component": "lake.surface@0.1.0",
+   "preset": "lake.after-rain"
+  },
+  {
+   "id": "rings",
+   "component": "contact-rings.effect@0.1.0",
+   "preset": "contact-rings.pebble",
+   "attach": {
+    "surface": "lake"
+   }
+  },
+  {
+   "id": "mist",
+   "component": "mist.atmosphere@0.1.0",
+   "preset": "mist.thin-morning"
+  },
+  {
+   "id": "pebble_hand",
+   "component": "rest.motion@0.1.0",
+   "controls": {
+    "position_m": [
+     -2.2,
+     0.7,
+     0.0
+    ],
+    "heading_rad": 1.45
+   }
+  },
+  {
+   "id": "stone",
+   "component": "matte.shading@0.1.0",
+   "preset": "matte.river-stone"
+  },
+  {
+   "id": "pebble",
+   "component": "ellipsoid.geometry@0.1.0",
+   "controls": {
+    "radii_m": [
+     0.022,
+     0.009,
+     0.028
+    ]
+   },
+   "attach": {
+    "material": "stone",
+    "motion": "pebble_hand"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "preset": "camera.low-hold",
+   "controls": {
+    "distance_m": 2.6,
+    "height_m": 0.6,
+    "yaw_rad": -0.5,
+    "look_offset": [
+     1.4,
+     -0.6,
+     0.15
+    ],
+    "focal": 1.0,
+    "anchor_time_s": 0.0
+   },
+   "attach": {
+    "target": "pebble"
+   }
+  },
+  {
+   "id": "lapping",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.lapping",
+   "controls": {
+    "start_s": 0.0,
+    "end_s": 10.0
+   }
+  },
+  {
+   "id": "tap1",
+   "component": "sound.phrase@0.1.0",
+   "controls": {
+    "instrument": "pn",
+    "pitches": [
+     76
+    ],
+    "start_s": {
+     "contact": "touch1"
+    },
+    "hold_s": 0.6,
+    "velocity": 0.45
+   }
+  },
+  {
+   "id": "tap2",
+   "component": "sound.phrase@0.1.0",
+   "controls": {
+    "instrument": "pn",
+    "pitches": [
+     79
+    ],
+    "start_s": {
+     "contact": "touch2"
+    },
+    "hold_s": 0.6,
+    "velocity": 0.4
+   }
+  },
+  {
+   "id": "tap3",
+   "component": "sound.phrase@0.1.0",
+   "controls": {
+    "instrument": "pn",
+    "pitches": [
+     84
+    ],
+    "start_s": {
+     "contact": "touch3"
+    },
+    "hold_s": 0.6,
+    "velocity": 0.35
+   }
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "contact-rings.effect": "contact-rings.effect@0.1.0 sha256:63bfbb152195b1c0f7141d336c62b4d8585d9f57f8ff71fac673572bd5eab95d",
+   "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
+   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:5226876b65f34fade771e07fded8af6e34def7a291c6c1a925c036ede1298dd0",
+   "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
+   "matte.shading": "matte.shading@0.1.0 sha256:513cba0d03c8a8a76225ddbfa3c7dbff8e7b81beba7bf0bf02b7fede94043582",
+   "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
+   "rest.motion": "rest.motion@0.1.0 sha256:73ba20561fba0452c23cee20dfd74e9e89550507f90500b53b03395102ac2aeb",
+   "sound.foley": "sound.foley@0.1.0 sha256:1c4850fe42b3b287fde885c04d4d2108c2cfeb53291a9b7d735ff4e7245e09fe",
+   "sound.phrase": "sound.phrase@0.1.0 sha256:293d5edff320fb7f2bf13875760e75777fe98ec07e3b3b85ede9bc8373e36118",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550",
+   "track.interface": "track.interface@0.1.0 sha256:ddb42bf9c264a8b5f747dfdbfc3ef7b05a88ed6f6075212d2075b872cf696827"
+  },
+  "extensions": {
+   "aether.connected": "aether.connected@0.1.0 sha256:488ada4c300c59f32a63d374039dffe1036c16f3d20094d85612d12df018e540",
+   "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
+  }
+ }
+}
