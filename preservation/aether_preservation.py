@@ -1,0 +1,458 @@
+"""Offline preservation and data-only preset exchange for Aether projects (L0.4).
+
+Stdlib only. No catalog dependency, no rendering, no execution of archived content.
+
+Layout used here:
+  cache/<id>/<version>/...          shared local cache of installed components
+  project/lock.json                 exact pins: {"dependencies": [{id, version, content_sha256}],
+                                                 "external": [{name, reason}]}
+  project/presets/<name>.json       data-only presets
+  <archive>.zip                     project files + deps/<id>/<version>/... + archive.json
+
+The component descriptor format belongs to L0.1. Everything that reads it goes through
+`read_descriptor`, the single adapter seam to replace when that contract is published.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
+
+ARCHIVE_SCHEMA = 1
+EXCHANGE_FORMAT = "aether-preset-exchange"
+EXCHANGE_SCHEMA = 1
+
+# Limits for untrusted input. ponytail: fixed caps, make them arguments if real archives outgrow them.
+MAX_ENTRIES = 10_000
+MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
+MAX_BUNDLE_BYTES = 1024 * 1024
+
+_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
+_VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
+_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+_ZIP_DATE = (1980, 1, 1, 0, 0, 0)
+
+
+class PreservationError(Exception):
+    """Unsafe or invalid input. Nothing has been written when this is raised."""
+
+
+# ---------------------------------------------------------------- adapter seam (L0.1)
+
+def read_descriptor(component_dir: Path) -> dict:
+    """Return {"id", "version", "controls"} for an installed component.
+
+    ponytail: provisional seam. Reads the synthetic fixture file `component.json`.
+    Replace the body with L0.1's loader once its package description is published;
+    callers only rely on id, version and optional controls {name: {"min", "max"}}.
+    """
+    data = json.loads((Path(component_dir) / "component.json").read_text("utf-8"))
+    return {"id": data["id"], "version": data["version"], "controls": data.get("controls", {})}
+
+
+# ---------------------------------------------------------------- hashing
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def tree_sha256(root: Path) -> str:
+    """Content hash of a directory: sorted relative paths and file hashes. Symlinks are refused.
+
+    This is an archive integrity hash, not L0.1's source digest.
+    """
+    root = Path(root)
+    h = hashlib.sha256()
+    for rel, full in _walk_files(root):
+        h.update(rel.encode("utf-8") + b"\0" + sha256_file(full).encode() + b"\n")
+    return h.hexdigest()
+
+
+def _walk_files(root: Path):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in dirnames + filenames:
+            p = Path(dirpath) / name
+            if p.is_symlink():
+                raise PreservationError(f"symlink not allowed: {p}")
+        for name in filenames:
+            p = Path(dirpath) / name
+            out.append((p.relative_to(root).as_posix(), p))
+    return sorted(out)
+
+
+# ---------------------------------------------------------------- validation helpers
+
+def _check_ref(component_id: str, version: str) -> None:
+    if not isinstance(component_id, str) or not _ID_RE.match(component_id):
+        raise PreservationError(f"invalid component id: {component_id!r}")
+    if not isinstance(version, str) or not _VERSION_RE.match(version) or version in (".", ".."):
+        raise PreservationError(f"invalid version: {version!r}")
+
+
+def safe_member_path(name: str) -> PurePosixPath:
+    """Validate an archive member name. Returns a relative path or raises."""
+    if not name or "\0" in name or "\\" in name or name.startswith("/"):
+        raise PreservationError(f"unsafe path: {name!r}")
+    if re.match(r"^[A-Za-z]:", name):
+        raise PreservationError(f"unsafe path: {name!r}")
+    p = PurePosixPath(name)
+    if any(part in ("", ".", "..") for part in p.parts):
+        raise PreservationError(f"unsafe path: {name!r}")
+    return p
+
+
+def _component_dir(cache: Path, component_id: str, version: str) -> Path:
+    _check_ref(component_id, version)
+    return Path(cache) / component_id / version
+
+
+def _load_json(path: Path) -> dict:
+    return json.loads(Path(path).read_text("utf-8"))
+
+
+def _write_json(path: Path, data) -> None:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", "utf-8")
+
+
+# ---------------------------------------------------------------- pinning
+
+def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[dict] | None = None) -> dict:
+    """Pin exact component versions from the cache into project/lock.json."""
+    deps = []
+    for cid, ver in refs:
+        d = _component_dir(cache, cid, ver)
+        if not d.is_dir():
+            raise PreservationError(f"not installed: {cid}@{ver}")
+        desc = read_descriptor(d)
+        if (desc["id"], desc["version"]) != (cid, ver):
+            raise PreservationError(f"descriptor mismatch in {d}: {desc['id']}@{desc['version']}")
+        deps.append({"id": cid, "version": ver, "content_sha256": tree_sha256(d)})
+    lock = {"dependencies": sorted(deps, key=lambda x: x["id"]), "external": list(external or [])}
+    _write_json(Path(project) / "lock.json", lock)
+    return lock
+
+
+def upgrade(project: Path, cache: Path, component_id: str, new_version: str) -> dict:
+    """Move one project's pin of one component to another installed version. Other projects are untouched."""
+    lock = _load_json(Path(project) / "lock.json")
+    refs = [(d["id"], new_version if d["id"] == component_id else d["version"]) for d in lock["dependencies"]]
+    if component_id not in {d["id"] for d in lock["dependencies"]}:
+        raise PreservationError(f"{component_id} is not a dependency of {project}")
+    return pin(project, cache, refs, lock.get("external"))
+
+
+# ---------------------------------------------------------------- verification
+
+def verify(project: Path, cache: Path) -> dict:
+    """Check every pinned dependency against the cache without substituting anything.
+
+    Returns {"ok", "resolved", "missing", "altered", "external"}. Run this before rendering.
+    """
+    lock = _load_json(Path(project) / "lock.json")
+    report = {"resolved": [], "missing": [], "altered": [], "external": list(lock.get("external", []))}
+    for dep in lock["dependencies"]:
+        d = _component_dir(cache, dep["id"], dep["version"])
+        ref = f"{dep['id']}@{dep['version']}"
+        if not d.is_dir():
+            report["missing"].append(ref)
+            continue
+        try:
+            actual = tree_sha256(d)
+        except PreservationError:
+            actual = None
+        if actual != dep["content_sha256"]:
+            report["altered"].append(ref)
+        else:
+            report["resolved"].append({**dep, "path": str(d)})
+    report["ok"] = not report["missing"] and not report["altered"]
+    return report
+
+
+# ---------------------------------------------------------------- archive
+
+def pack(project: Path, cache: Path, out: Path) -> str:
+    """Write a portable, deterministic zip of the project and its pinned dependencies.
+
+    Refuses to pack if any pin does not verify. Returns the archive's sha256.
+    """
+    project, out = Path(project), Path(out)
+    report = verify(project, cache)
+    if not report["ok"]:
+        raise PreservationError(f"cannot pack, missing={report['missing']} altered={report['altered']}")
+    files = {}  # archive name -> source path
+    for rel, full in _walk_files(project):
+        files[f"project/{rel}"] = full
+    for dep in report["resolved"]:
+        base = Path(dep["path"])
+        for rel, full in _walk_files(base):
+            files[f"deps/{dep['id']}/{dep['version']}/{rel}"] = full
+    manifest = {
+        "schema": ARCHIVE_SCHEMA,
+        "files": {name: sha256_file(p) for name, p in sorted(files.items())},
+    }
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in [("archive.json", json.dumps(manifest, indent=2, sort_keys=True).encode())] + [
+            (n, Path(p).read_bytes()) for n, p in sorted(files.items())
+        ]:
+            info = zipfile.ZipInfo(name, _ZIP_DATE)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = (stat.S_IFREG | 0o644) << 16
+            z.writestr(info, data)
+    return sha256_file(out)
+
+
+def _read_untrusted_zip(archive: Path, dest: Path) -> dict:
+    """Validate every entry, then extract regular files under dest. Returns archive.json."""
+    with zipfile.ZipFile(archive) as z:
+        infos = z.infolist()
+        if len(infos) > MAX_ENTRIES:
+            raise PreservationError("too many entries")
+        seen, total = set(), 0
+        for i in infos:
+            p = safe_member_path(i.filename.rstrip("/") if i.is_dir() else i.filename)
+            key = p.as_posix().casefold()
+            if key in seen:
+                raise PreservationError(f"duplicate entry: {i.filename!r}")
+            seen.add(key)
+            mode = i.external_attr >> 16
+            if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+                raise PreservationError(f"not a regular file: {i.filename!r}")
+            if i.flag_bits & 0x1:
+                raise PreservationError(f"encrypted entry: {i.filename!r}")
+            if i.file_size > MAX_FILE_BYTES:
+                raise PreservationError(f"entry too large: {i.filename!r}")
+            total += i.file_size
+            if total > MAX_TOTAL_BYTES:
+                raise PreservationError("archive too large")
+        if "archive.json" not in {i.filename for i in infos}:
+            raise PreservationError("archive.json missing")
+        for i in infos:
+            if i.is_dir():
+                continue
+            target = dest / safe_member_path(i.filename)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(i) as src, open(target, "xb") as dst:
+                # Bounded copy: never trust the declared size.
+                remaining = i.file_size
+                while chunk := src.read(min(1 << 20, remaining + 1)):
+                    remaining -= len(chunk)
+                    if remaining < 0:
+                        raise PreservationError(f"entry exceeds declared size: {i.filename!r}")
+                    dst.write(chunk)
+    manifest = _load_json(dest / "archive.json")
+    if manifest.get("schema") != ARCHIVE_SCHEMA or not isinstance(manifest.get("files"), dict):
+        raise PreservationError("unsupported archive.json")
+    return manifest
+
+
+def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str | None = None) -> dict:
+    """Restore a project and install its pinned dependencies into the cache.
+
+    Never overwrites a cached version: if the cache already holds the same id@version with
+    different content, it is reported as altered and left alone. Returns a verify()-style
+    report plus "archive_sha256", "tampered" (archive entries not matching archive.json or
+    the lock) and "unlisted" (archive entries the manifest does not name).
+    """
+    archive, project_dest, cache = Path(archive), Path(project_dest), Path(cache)
+    digest = sha256_file(archive)
+    if expected_sha256 is not None and digest != expected_sha256:
+        raise PreservationError(f"archive sha256 {digest} != expected {expected_sha256}")
+    if project_dest.exists() and any(project_dest.iterdir()):
+        raise PreservationError(f"destination not empty: {project_dest}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp) / "x"
+        stage.mkdir()
+        manifest = _read_untrusted_zip(archive, stage)
+        tampered, unlisted = [], []
+        on_disk = {rel for rel, _ in _walk_files(stage)} - {"archive.json"}
+        for name, sha in manifest["files"].items():
+            safe_member_path(name)
+            p = stage / name
+            if name not in on_disk:
+                tampered.append(f"{name}: listed but absent")
+            elif not isinstance(sha, str) or sha256_file(p) != sha:
+                tampered.append(f"{name}: content does not match archive.json")
+        unlisted = sorted(on_disk - set(manifest["files"]))
+
+        lock_path = stage / "project" / "lock.json"
+        if not lock_path.is_file():
+            raise PreservationError("project/lock.json missing from archive")
+        lock = _load_json(lock_path)
+        for dep in lock.get("dependencies", []):
+            _check_ref(dep.get("id"), dep.get("version"))
+            if not _SHA_RE.match(str(dep.get("content_sha256", ""))):
+                raise PreservationError(f"invalid content_sha256 for {dep.get('id')}")
+
+        installed, cache_conflicts, archive_missing, to_install = [], [], [], []
+        for dep in lock["dependencies"]:
+            ref = f"{dep['id']}@{dep['version']}"
+            src = stage / "deps" / dep["id"] / dep["version"]
+            if not src.is_dir():
+                archive_missing.append(ref)
+            elif tree_sha256(src) != dep["content_sha256"]:
+                tampered.append(f"deps/{ref}: content does not match lock.json")
+            else:
+                dst = _component_dir(cache, dep["id"], dep["version"])
+                if not dst.exists():
+                    to_install.append((src, dst, ref))
+                elif tree_sha256(dst) != dep["content_sha256"]:
+                    cache_conflicts.append(ref)
+
+        if not tampered:
+            for src, dst, ref in to_install:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(src, dst)
+                installed.append(ref)
+            project_dest.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(stage / "project", project_dest, dirs_exist_ok=True)
+
+    if tampered:
+        # Restore nothing from a tampered archive; still say what is wrong.
+        return {"ok": False, "archive_sha256": digest, "tampered": tampered, "unlisted": unlisted,
+                "installed": installed, "resolved": [], "missing": archive_missing, "altered": cache_conflicts,
+                "external": list(lock.get("external", []))}
+    report = verify(project_dest, cache)
+    report.update(archive_sha256=digest, tampered=tampered, unlisted=unlisted, installed=installed)
+    report["ok"] = report["ok"] and not unlisted
+    return report
+
+
+# ---------------------------------------------------------------- preset exchange (data only)
+
+def _canonical(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def export_preset(project: Path, preset_name: str, author: str, permissions: dict,
+                  capabilities: list[str], out: Path) -> dict:
+    """Write a single-JSON exchange bundle for one preset of a project."""
+    _check_ref(preset_name, "1")
+    preset = _load_json(Path(project) / "presets" / f"{preset_name}.json")
+    lock = _load_json(Path(project) / "lock.json")
+    dep = next((d for d in lock["dependencies"] if d["id"] == preset["component"]), None)
+    if dep is None or dep["version"] != preset["component_version"]:
+        raise PreservationError("preset component is not pinned at that version in this project")
+    payload = {
+        "provenance": {"author": author, "preset": preset_name},
+        "permissions": permissions,
+        "requires": {"components": [dep], "capabilities": sorted(capabilities)},
+        "preset": preset,
+    }
+    bundle = {"format": EXCHANGE_FORMAT, "schema": EXCHANGE_SCHEMA, "payload": payload,
+              "payload_sha256": hashlib.sha256(_canonical(payload)).hexdigest()}
+    _write_json(out, bundle)
+    return bundle
+
+
+def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> dict:
+    """Read an untrusted bundle and report what importing it would mean. Writes nothing.
+
+    Returns {"provenance", "permissions", "requires", "values", "blocking": [...], "notes": [...]}.
+    Import is allowed only when "blocking" is empty.
+    """
+    blocking, notes = [], ["provenance is self-declared and unsigned"]
+    raw = Path(bundle_path).read_bytes()
+    if len(raw) > MAX_BUNDLE_BYTES:
+        raise PreservationError("bundle too large")
+    try:
+        bundle = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise PreservationError(f"bundle is not JSON: {e}") from None
+    if not isinstance(bundle, dict) or bundle.get("format") != EXCHANGE_FORMAT or bundle.get("schema") != EXCHANGE_SCHEMA:
+        raise PreservationError("not a supported preset exchange bundle")
+    if set(bundle) != {"format", "schema", "payload", "payload_sha256"}:
+        raise PreservationError(f"unexpected top-level keys: {sorted(set(bundle) - {'format', 'schema', 'payload', 'payload_sha256'})}")
+    payload = bundle["payload"]
+    if not isinstance(payload, dict) or set(payload) != {"provenance", "permissions", "requires", "preset"}:
+        raise PreservationError("payload must have exactly provenance, permissions, requires, preset")
+    if hashlib.sha256(_canonical(payload)).hexdigest() != bundle["payload_sha256"]:
+        blocking.append("payload does not match payload_sha256 (altered in transit)")
+
+    perms = payload["permissions"] if isinstance(payload["permissions"], dict) else {}
+    if perms.get("reuse") is not True:
+        blocking.append("author has not granted reuse")
+
+    req = payload["requires"] if isinstance(payload["requires"], dict) else {}
+    comps = req.get("components") or []
+    preset = payload["preset"] if isinstance(payload["preset"], dict) else {}
+    if not isinstance(comps, list) or len(comps) != 1 or not isinstance(comps[0], dict):
+        raise PreservationError("a data-only preset must require exactly one component")
+    dep = comps[0]
+    _check_ref(dep.get("id"), dep.get("version"))
+    if (preset.get("component"), preset.get("component_version")) != (dep["id"], dep["version"]):
+        blocking.append("preset component does not match its requirement")
+
+    controls = {}
+    d = _component_dir(cache, dep["id"], dep["version"])
+    if not d.is_dir():
+        blocking.append(f"unknown or not installed: {dep['id']}@{dep['version']} (install it separately; no substitute is used)")
+    elif tree_sha256(d) != dep.get("content_sha256"):
+        blocking.append(f"installed {dep['id']}@{dep['version']} differs from the one the preset was made with")
+    else:
+        controls = read_descriptor(d)["controls"]
+
+    missing_caps = sorted(set(req.get("capabilities") or []) - set(capabilities))
+    if missing_caps:
+        blocking.append(f"missing capabilities: {missing_caps}")
+
+    allowed_preset_keys = {"name", "component", "component_version", "values"}
+    extra = set(preset) - allowed_preset_keys
+    if extra:
+        blocking.append(f"preset has non-data fields: {sorted(extra)}")
+    values = preset.get("values")
+    if not isinstance(values, dict):
+        blocking.append("preset values must be an object")
+        values = {}
+    for k, v in values.items():
+        if controls and k not in controls:
+            blocking.append(f"unknown control: {k}")
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+            blocking.append(f"control {k} must be a number or string")
+            continue
+        c = controls.get(k, {})
+        if isinstance(v, (int, float)) and (v < c.get("min", v) or v > c.get("max", v)):
+            blocking.append(f"control {k}={v} outside [{c.get('min')}, {c.get('max')}]")
+    return {"provenance": payload["provenance"], "permissions": perms, "requires": req,
+            "values": values, "blocking": blocking, "notes": notes}
+
+
+def import_preset(bundle_path: Path, project: Path, cache: Path, capabilities: set[str], accept: bool) -> dict:
+    """Import a previewed preset into project/presets only on explicit opt-in. Never executes anything."""
+    preview = preview_import(bundle_path, cache, capabilities)
+    if not accept:
+        raise PreservationError("import requires explicit acceptance after preview")
+    if preview["blocking"]:
+        raise PreservationError(f"import blocked: {preview['blocking']}")
+    bundle = _load_json(bundle_path)
+    preset = bundle["payload"]["preset"]
+    name = preset.get("name") or bundle["payload"]["provenance"].get("preset")
+    _check_ref(name, "1")
+    dest = Path(project) / "presets" / f"{name}.json"
+    if dest.exists():
+        raise PreservationError(f"preset already exists: {dest.name}")
+    lock = _load_json(Path(project) / "lock.json")
+    dep = bundle["payload"]["requires"]["components"][0]
+    pinned = {d["id"]: d for d in lock["dependencies"]}
+    if dep["id"] in pinned and pinned[dep["id"]] != dep:
+        raise PreservationError(f"project pins {dep['id']}@{pinned[dep['id']]['version']}; upgrade explicitly first")
+    _write_json(dest, preset)
+    if dep["id"] not in pinned:
+        lock["dependencies"] = sorted(lock["dependencies"] + [dep], key=lambda x: x["id"])
+        _write_json(Path(project) / "lock.json", lock)
+    return {"imported": str(dest), "provenance": preview["provenance"]}
