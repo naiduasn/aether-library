@@ -1,0 +1,143 @@
+{
+ "format": "aether.component/0.1",
+ "id": "glider.shape",
+ "version": "0.1.0",
+ "kind": "shape",
+ "summary": "The Windward folded glider with fluttering outer folds and an optional foil compass and edge markings. Wingspan 2.6 local units.",
+ "symbol": "glider",
+ "sources": [
+  "glider.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "sat"
+ ],
+ "provides": [
+  "folded-paper",
+  "flyer"
+ ],
+ "attach": {
+  "material": {
+   "kind": "material",
+   "capability": "paper-appearance"
+  },
+  "motion": {
+   "kind": "motion"
+  }
+ },
+ "controls": [
+  {
+   "name": "scale_m",
+   "type": "float",
+   "default": 1.0,
+   "min": 0.01,
+   "max": 100,
+   "unit": "m",
+   "description": "Metres per local unit."
+  },
+  {
+   "name": "flutter",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Outer fold flutter."
+  },
+  {
+   "name": "flutter_phase_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -1000,
+   "max": 1000,
+   "unit": "s",
+   "description": "Offsets the flutter so neighbours do not move together."
+  },
+  {
+   "name": "markings",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Foil compass, stripes and luminous edges."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "paper",
+    "component": "paper.material@0.1.0"
+   },
+   {
+    "id": "path",
+    "component": "flight.motion@0.1.0"
+   },
+   {
+    "id": "glider",
+    "component": "glider.shape@0.1.0",
+    "attach": {
+     "material": "paper",
+     "motion": "path"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "glider"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/paper.metal",
+    "sha256": "2d6c463204ec9ba9d74224cfa6a5c18c989cb66d68c8a8f699cd3d7eae77b8a5",
+    "symbols": [
+     "paper (geometry and markings)",
+     "pgStar"
+    ],
+    "lines": "39-50, 51-152"
+   }
+  ],
+  "modifications": [
+   "Panel shading expressed as PaperSample tone, cavity and fold fields.",
+   "Flutter and markings exposed as controls.",
+   "Face loop uses a vertex table and scene_fold_tri.",
+   "underside is decided from the geometric normal before grain and warp, not after.",
+   "Added flutter_phase_s so neighbouring gliders do not flutter together."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:d99a967e106cf04ed25382c0008b241283de5968e93ce23af3e429d982b2f56a"
+}

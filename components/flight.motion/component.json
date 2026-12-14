@@ -1,0 +1,332 @@
+{
+ "format": "aether.component/0.1",
+ "id": "flight.motion",
+ "version": "0.1.0",
+ "kind": "motion",
+ "summary": "Low gliding flight with weave, bob, a climb, a sag with a nose drop and an optional formation join.",
+ "symbol": "flight",
+ "sources": [
+  "flight.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "TAU",
+  "ss"
+ ],
+ "provides": [
+  "flight"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "start",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Origin of the path."
+  },
+  {
+   "name": "heading_rad",
+   "type": "float",
+   "default": 0.0,
+   "min": -3.1416,
+   "max": 3.1416,
+   "unit": "rad",
+   "description": "Path heading from +z toward +x."
+  },
+  {
+   "name": "speed_mps",
+   "type": "float",
+   "default": 6.0,
+   "min": 0,
+   "max": 60,
+   "unit": "m/s",
+   "description": "Ground speed."
+  },
+  {
+   "name": "height_m",
+   "type": "float",
+   "default": 1.35,
+   "min": -10,
+   "max": 200,
+   "unit": "m",
+   "description": "Cruise height."
+  },
+  {
+   "name": "weave_m",
+   "type": "float",
+   "default": 1.2,
+   "min": 0,
+   "max": 40,
+   "unit": "m",
+   "description": "Side-to-side weave."
+  },
+  {
+   "name": "weave_hz",
+   "type": "float",
+   "default": 0.1666,
+   "min": 0,
+   "max": 4,
+   "unit": "Hz",
+   "description": "Weave rate."
+  },
+  {
+   "name": "phase_rad",
+   "type": "float",
+   "default": -1.99,
+   "min": -6.2832,
+   "max": 6.2832,
+   "unit": "rad",
+   "description": "Weave and bob phase."
+  },
+  {
+   "name": "bob_m",
+   "type": "float",
+   "default": 0.38,
+   "min": 0,
+   "max": 10,
+   "unit": "m",
+   "description": "Vertical bob."
+  },
+  {
+   "name": "bob_hz",
+   "type": "float",
+   "default": 0.3008,
+   "min": 0,
+   "max": 4,
+   "unit": "Hz",
+   "description": "Bob rate."
+  },
+  {
+   "name": "climb_start_s",
+   "type": "float",
+   "default": 3.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Climb start. Accepts a cue."
+  },
+  {
+   "name": "climb_end_s",
+   "type": "float",
+   "default": 5.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Climb end. Accepts a cue."
+  },
+  {
+   "name": "climb_m",
+   "type": "float",
+   "default": 1.2,
+   "min": -50,
+   "max": 50,
+   "unit": "m",
+   "description": "Height gained."
+  },
+  {
+   "name": "sag_start_s",
+   "type": "float",
+   "default": 5.5,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Sag start. Accepts a cue."
+  },
+  {
+   "name": "sag_end_s",
+   "type": "float",
+   "default": 8.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Sag end. Accepts a cue."
+  },
+  {
+   "name": "sag_m",
+   "type": "float",
+   "default": 1.6,
+   "min": -50,
+   "max": 50,
+   "unit": "m",
+   "description": "Height lost."
+  },
+  {
+   "name": "lose_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -100,
+   "max": 100,
+   "unit": "m",
+   "description": "Ground lost between the climb and the end of the sag."
+  },
+  {
+   "name": "nose_drop",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 2,
+   "unit": "1",
+   "description": "Nose-down pitch during the sag."
+  },
+  {
+   "name": "sway_rad",
+   "type": "float",
+   "default": 0.115,
+   "min": 0,
+   "max": 1,
+   "unit": "rad",
+   "description": "Small roll sway."
+  },
+  {
+   "name": "bank_rad",
+   "type": "float",
+   "default": 0.55,
+   "min": 0,
+   "max": 1.5,
+   "unit": "rad",
+   "description": "Roll into the weave."
+  },
+  {
+   "name": "enter_s",
+   "type": "float",
+   "default": -10.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Start of a formation join. Accepts a cue."
+  },
+  {
+   "name": "approach_s",
+   "type": "float",
+   "default": 2.0,
+   "min": 0.01,
+   "max": 60,
+   "unit": "s",
+   "description": "Duration of the join."
+  },
+  {
+   "name": "approach_offset",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "Offset before the join, in the path frame."
+  },
+  {
+   "name": "join_offset",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "Offset after the join, in the path frame."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "paper",
+    "component": "paper.material@0.1.0"
+   },
+   {
+    "id": "path",
+    "component": "flight.motion@0.1.0"
+   },
+   {
+    "id": "glider",
+    "component": "glider.shape@0.1.0",
+    "attach": {
+     "material": "paper",
+     "motion": "path"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "glider"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/world.metal",
+    "sha256": "eba83d0509b3b32df8486f2e7c2c006131dcd3b29cb0018cfd2faab92c867271",
+    "symbols": [
+     "track",
+     "rollAt"
+    ],
+    "lines": "1-13"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/flight.metal",
+    "sha256": "13a10bc5cfe7a024fbfefd96a8792c60f1904d7e3a4e031f66621d4c9c835185",
+    "symbols": [
+     "shade (heading from track)"
+    ],
+    "lines": "45-51"
+   }
+  ],
+  "modifications": [
+   "Windward's 36 s phases became timed climb and sag controls.",
+   "Added ground speed, heading, nose drop and a formation join.",
+   "Bob takes phase_rad, so the default bob is phase shifted from the original.",
+   "Dropped the extra weave terms (2 sin .44t, 6 sin .62t), the .24 sin .62t roll term and Windward's time windows.",
+   "Default weave is 1.2 m instead of 7.8 for a low lake flight."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c"
+}

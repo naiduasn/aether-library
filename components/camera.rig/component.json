@@ -1,0 +1,199 @@
+{
+ "format": "aether.component/0.1",
+ "id": "camera.rig",
+ "version": "0.1.0",
+ "kind": "camera",
+ "summary": "A camera behind and beside a target. Follow chases it. Hold keeps the position taken at anchor_time_s and only aims.",
+ "symbol": "camera_rig",
+ "sources": [
+  "camera.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "camera"
+ ],
+ "attach": {
+  "target": {
+   "kind": "shape",
+   "optional": true
+  }
+ },
+ "controls": [
+  {
+   "name": "distance_m",
+   "type": "float",
+   "default": 4.2,
+   "min": 0.1,
+   "max": 500,
+   "unit": "m",
+   "description": "Horizontal distance from the target."
+  },
+  {
+   "name": "height_m",
+   "type": "float",
+   "default": 0.6,
+   "min": -50,
+   "max": 500,
+   "unit": "m",
+   "description": "Camera height. Relative to the target when height_follow is 1."
+  },
+  {
+   "name": "height_follow",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "0 for an absolute height, 1 to ride with the target."
+  },
+  {
+   "name": "yaw_rad",
+   "type": "float",
+   "default": 0.3,
+   "min": -3.1416,
+   "max": 3.1416,
+   "unit": "rad",
+   "description": "Angle around the target from directly behind."
+  },
+  {
+   "name": "follow",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "1 chases the target, 0 holds the anchor position."
+  },
+  {
+   "name": "anchor_time_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Target time used for a held position. Accepts a cue."
+  },
+  {
+   "name": "look_offset",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -100,
+   "max": 100,
+   "unit": "m",
+   "description": "Aim point offset from the target."
+  },
+  {
+   "name": "focal",
+   "type": "float",
+   "default": 0.75,
+   "min": 0.2,
+   "max": 6,
+   "unit": "1",
+   "description": "Focal length relative to frame width. Larger is narrower."
+  },
+  {
+   "name": "frame_x",
+   "type": "float",
+   "default": 0.0,
+   "min": -0.5,
+   "max": 0.5,
+   "unit": "1",
+   "description": "Horizontal framing offset."
+  },
+  {
+   "name": "frame_y",
+   "type": "float",
+   "default": 0.03,
+   "min": -0.5,
+   "max": 0.5,
+   "unit": "1",
+   "description": "Vertical framing offset."
+  },
+  {
+   "name": "roll_follow",
+   "type": "float",
+   "default": 0.49,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Share of target roll taken by the camera."
+  },
+  {
+   "name": "sway_rad",
+   "type": "float",
+   "default": 0.055,
+   "min": 0,
+   "max": 0.5,
+   "unit": "rad",
+   "description": "Gentle handheld roll."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/flight.metal",
+    "sha256": "13a10bc5cfe7a024fbfefd96a8792c60f1904d7e3a4e031f66621d4c9c835185",
+    "symbols": [
+     "shade (camera)"
+    ],
+    "lines": "52-73"
+   }
+  ],
+  "modifications": [
+   "Windward's timed blends became distance, height, yaw, focal and framing controls.",
+   "Added a held mode for static shots.",
+   "The elevation-angle orbit became height_m plus height_follow times target height.",
+   "Dropped velocity pitch from the chase vector; the back vector is horizontal.",
+   "Aims at target plus look_offset instead of along the back vector.",
+   "Roll is taken from the target frame instead of rollAt().",
+   "Removed the timed yaw, elevation and frame-centre oscillations."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885"
+}

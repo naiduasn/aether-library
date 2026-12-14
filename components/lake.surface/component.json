@@ -1,0 +1,282 @@
+{
+ "format": "aether.component/0.1",
+ "id": "lake.surface",
+ "version": "0.1.0",
+ "kind": "surface",
+ "summary": "Open water with layered travelling waves, Fresnel reflection, sun glitter, foam flecks and subject shadows. Accepts disturbances such as rain rings.",
+ "symbol": "lake",
+ "sources": [
+  "lake.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "TAU",
+  "sq",
+  "sat",
+  "ss",
+  "fb",
+  "noise"
+ ],
+ "provides": [
+  "water-surface"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "level_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10,
+   "max": 10,
+   "unit": "m",
+   "description": "Rest height of the water."
+  },
+  {
+   "name": "direction_rad",
+   "type": "float",
+   "default": 0.75,
+   "min": -3.1416,
+   "max": 3.1416,
+   "unit": "rad",
+   "description": "Heading of the first wave train."
+  },
+  {
+   "name": "wavelength_m",
+   "type": "float",
+   "default": 3.3421,
+   "min": 0.2,
+   "max": 40,
+   "unit": "m",
+   "description": "Wavelength of the first wave train. Each octave is 1.86 times shorter."
+  },
+  {
+   "name": "wave_height_m",
+   "type": "float",
+   "default": 0.119,
+   "min": 0,
+   "max": 1,
+   "unit": "m",
+   "description": "Amplitude of the first wave train. Each octave is 0.51 times lower."
+  },
+  {
+   "name": "phase_rate",
+   "type": "float",
+   "default": 1.34,
+   "min": 0,
+   "max": 8,
+   "unit": "rad/s",
+   "description": "Phase speed of the first octave."
+  },
+  {
+   "name": "phase_rate_step",
+   "type": "float",
+   "default": 0.79,
+   "min": 0,
+   "max": 4,
+   "unit": "rad/s",
+   "description": "Added phase speed per octave."
+  },
+  {
+   "name": "crest",
+   "type": "float",
+   "default": 0.32,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Sharpens crests and flattens troughs."
+  },
+  {
+   "name": "drift",
+   "type": "float",
+   "default": 0.54,
+   "min": 0,
+   "max": 2,
+   "unit": "1",
+   "description": "Horizontal displacement between octaves."
+  },
+  {
+   "name": "trace_octaves",
+   "type": "int",
+   "default": 5,
+   "min": 1,
+   "max": 8,
+   "unit": "count",
+   "description": "Octaves used to find the surface."
+  },
+  {
+   "name": "shade_octaves",
+   "type": "int",
+   "default": 8,
+   "min": 1,
+   "max": 10,
+   "unit": "count",
+   "description": "Octaves used for normals."
+  },
+  {
+   "name": "deep_night",
+   "type": "float3",
+   "default": [
+    0.001,
+    0.006,
+    0.014
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Body colour at night."
+  },
+  {
+   "name": "deep_day",
+   "type": "float3",
+   "default": [
+    0.006,
+    0.023,
+    0.042
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Body colour by day."
+  },
+  {
+   "name": "reflect_night",
+   "type": "float3",
+   "default": [
+    0.023,
+    0.075,
+    0.136
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Reflected sky at night."
+  },
+  {
+   "name": "reflect_day",
+   "type": "float3",
+   "default": [
+    0.25,
+    0.127,
+    0.098
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Reflected sky by day."
+  },
+  {
+   "name": "glitter",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Sun glitter strength."
+  },
+  {
+   "name": "foam",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Foam fleck strength."
+  },
+  {
+   "name": "foam_color",
+   "type": "float3",
+   "default": [
+    0.085,
+    0.65,
+    1.0
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Foam fleck colour."
+  },
+  {
+   "name": "shadow",
+   "type": "float",
+   "default": 0.89,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Darkening under subjects."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/world.metal",
+    "sha256": "eba83d0509b3b32df8486f2e7c2c006131dcd3b29cb0018cfd2faab92c867271",
+    "symbols": [
+     "wave",
+     "sea"
+    ],
+    "lines": "14-27, 30-75"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/light.metal",
+    "sha256": "3096d5f1627809a6c87cc63e9be071879df3cfcd7ec1c2f54e2658ca6ce1fc78",
+    "symbols": [
+     "ice (foam colour)"
+    ],
+    "lines": "2"
+   }
+  ],
+  "modifications": [
+   "Wave constants exposed as controls with the original values as defaults.",
+   "Removed tower and gate reflections, the moon, gate light and distance haze.",
+   "Normals include surface_disturbance().",
+   "One hero shadow became a list of casters with radii.",
+   "Upward rays return the sky; the hit distance is clamped at zero.",
+   "Foam also responds to surface_disturbance().",
+   "direction_rad 0.75 approximates the original unnormalised (.73, .68) direction."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93"
+}
