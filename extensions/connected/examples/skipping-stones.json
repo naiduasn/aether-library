@@ -5,8 +5,8 @@
  "fps": 24,
  "sample_rate": 48000,
  "engine": {
-  "aether": "1.0.0",
-  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+  "aether": "1.1.0",
+  "commit": "3fa71639bd687431260d1af90ab2b3e118579e39"
  },
  "extensions": [
   "aether.interface@0.1.0",
