@@ -28,7 +28,8 @@ and returns a starter `Pose`.
   `evaluate()` with them, bit for bit. The composer calls the attached field for both
   the subject pose and the camera anchor. The shared resolver validates
   formation timing, contraction and spacing for each non-solo slot.
-  The standalone binder also checks group identities and duplicate slots.
+  Members sharing an origin, seed and release time form one group. Each
+  subject and slot must be unique within it. Solo paths use slot −1.
 
 [examples/](examples) holds two pinned loader projects: *Released in the Gust*
 (a petal-preset glider in `wind.dandelion-gust`) and *Gathering Pair* (two

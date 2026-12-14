@@ -160,6 +160,16 @@ class Loader(unittest.TestCase):
                                   "controls": {k: v[k] for k in bind.FIELDS},
                                   "wind_mps": [v["wind_start_mps"], v["wind_end_mps"]]})
 
+    def test_unique_members_within_each_formation(self):
+        for field in ("slot", "subject"):
+            p = json.loads((EXT / "examples/gathering-pair.json").read_text())
+            lead, friend = [x["controls"] for x in p["instances"] if x["component"].startswith("meadow.motion@")]
+            friend[field] = lead[field]
+            with self.assertRaisesRegex(self.lib.Invalid, "duplicate subject or slot"):
+                self.lib.compose(p, self.pkg)
+            friend["seed"] += 1
+            self.lib.compose(p, self.pkg)
+
     def test_selected_wind_drives_pose_and_anchor(self):
         p = json.loads((EXT / "examples/released-in-the-gust.json").read_text())
         p["instances"].append(dict(id="other", component="wind.field@0.1.0", controls={"heading_deg": 180}))

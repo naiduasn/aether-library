@@ -447,8 +447,17 @@ def resolve(project, pkg):
                 raise Invalid(f"{iid}: formation envelopes overlap")
         check_emitter(m["id"], values, iid)
         out[iid] = {"id": iid, "component": m, "controls": values, "attach": dict(inst.get("attach", {}))}
+    formations = {}
     for iid, inst in out.items():
         m = inst["component"]
+        v = inst["controls"]
+        if m["id"] == "meadow.motion" and v["slot"] >= 0:
+            key = (tuple(v["origin_m"]), v["seed"], v["release_s"])
+            subjects, slots = formations.setdefault(key, (set(), set()))
+            if v["subject"] in subjects or v["slot"] in slots:
+                raise Invalid(f"{iid}: duplicate subject or slot in formation")
+            subjects.add(v["subject"])
+            slots.add(v["slot"])
         for slot in set(inst["attach"]) - set(m["attach"]):
             raise Invalid(f"{iid}: {m['id']} has no attach slot {slot}")
         for slot, spec in m["attach"].items():
