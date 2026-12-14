@@ -181,7 +181,9 @@ class Package:
             return
         if eid in _chain:
             raise Invalid(f"extension cycle at {eid}")
-        base = x["requires"]["package"]
+        base = x.get("requires", {}).get("package")
+        if not isinstance(base, dict) or not isinstance(x.get("components"), list) or not isinstance(x.get("kinds", {}), dict):
+            raise Invalid(f"{where}: needs requires.package, a components list and a kinds object")
         if (base["id"], base["version"]) != (self.manifest["id"], self.manifest["version"]):
             raise Invalid(f"{where} requires {base['id']}@{base['version']}, not {self.manifest['id']}@{self.manifest['version']}")
         if base.get("digest") and base["digest"] != package_digest(self.root):

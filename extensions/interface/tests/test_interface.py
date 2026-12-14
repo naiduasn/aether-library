@@ -267,6 +267,10 @@ class ExtensionRules(unittest.TestCase):
         self.tamper(lambda x: x["requires"]["package"].update(digest="sha256:" + "0" * 64), "written against")
         self.tamper(lambda x: x["requires"]["package"].update(version="0.2.0"), "requires aether.starter@0.2.0")
 
+    def test_malformed_manifest_is_rejected(self):
+        self.tamper(lambda x: x.pop("requires"), "needs requires.package")
+        self.tamper(lambda x: x.update(format="aether.extension/9"), "format must be")
+
     def test_presets_stay_inside_the_extension(self):
         self.tamper(lambda x: x["presets"].append({"id": "lake.mine", "component": "lake.surface", "version": "0.1.0",
                                                    "summary": "", "controls": {}}), "own components", "presets.json")
