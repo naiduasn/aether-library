@@ -1,0 +1,115 @@
+{
+ "format": "aether.project/0.1",
+ "duration_s": 8,
+ "fps": 24,
+ "sample_rate": 48000,
+ "engine": {
+  "aether": "1.0.0",
+  "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
+ },
+ "title": "Seed Adrift",
+ "extensions": [
+  "aether.interface@0.1.0"
+ ],
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.clearing",
+   "controls": {
+    "ramp_start_s": 0,
+    "ramp_end_s": 8
+   }
+  },
+  {
+   "id": "lake",
+   "component": "lake.surface@0.1.0",
+   "preset": "lake.after-rain"
+  },
+  {
+   "id": "mist",
+   "component": "mist.atmosphere@0.1.0",
+   "preset": "mist.thin-morning"
+  },
+  {
+   "id": "drift",
+   "component": "bob.motion@0.1.0",
+   "preset": "bob.moored",
+   "controls": {
+    "probe_m": 0.02,
+    "drift_mps": [
+     0.01,
+     0.0,
+     0.02
+    ]
+   },
+   "attach": {
+    "surface": "lake"
+   }
+  },
+  {
+   "id": "husk",
+   "component": "matte.shading@0.1.0",
+   "preset": "matte.dry-husk"
+  },
+  {
+   "id": "seed",
+   "component": "ellipsoid.geometry@0.1.0",
+   "preset": "ellipsoid.seed-pod",
+   "controls": {
+    "offset_m": [
+     0.0,
+     0.004,
+     0.0
+    ]
+   },
+   "attach": {
+    "material": "husk",
+    "motion": "drift"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "preset": "camera.low-hold",
+   "controls": {
+    "distance_m": 0.22,
+    "height_m": 0.035,
+    "look_offset": [
+     0,
+     0.004,
+     0
+    ],
+    "focal": 1.6
+   },
+   "attach": {
+    "target": "seed"
+   }
+  },
+  {
+   "id": "water",
+   "component": "sound.foley@0.1.0",
+   "preset": "foley.lapping"
+  }
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "bob.motion": "bob.motion@0.1.0 sha256:3683b7dabf3ecd64ffdf5bba0f38c1fd7a68a73a96d50deeb207c44cfd26c2ef",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
+   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:5226876b65f34fade771e07fded8af6e34def7a291c6c1a925c036ede1298dd0",
+   "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
+   "matte.shading": "matte.shading@0.1.0 sha256:513cba0d03c8a8a76225ddbfa3c7dbff8e7b81beba7bf0bf02b7fede94043582",
+   "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
+   "sound.foley": "sound.foley@0.1.0 sha256:1c4850fe42b3b287fde885c04d4d2108c2cfeb53291a9b7d735ff4e7245e09fe",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
+  },
+  "extensions": {
+   "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
+  }
+ }
+}
