@@ -1,81 +1,107 @@
-"""Offline, searchable catalog of Aether Library component descriptions.
+"""Offline, searchable catalog of an Aether Library package's components.
 
 One machine-readable entry point, `query(catalog, request) -> dict`, serves both
 Studio and its AI assistant. The CLI wraps the same function:
 
-    python catalog/aether_catalog.py --root catalog/fixtures/components search rain
-    python catalog/aether_catalog.py --root DIR show rain-rings
-    python catalog/aether_catalog.py --root DIR check rain-rings --target catalog/fixtures/targets/lake.json
-    python catalog/aether_catalog.py --root DIR apply rain-rings --target T.json --set strength=0.4
-    echo '{"op":"search","text":"rain"}' | python catalog/aether_catalog.py --root DIR json
+    python catalog/aether_catalog.py search rain
+    python catalog/aether_catalog.py show rain-rings.effect
+    python catalog/aether_catalog.py check rain-rings.effect --project fixtures/after-the-rain.json --attach surface=boat
+    python catalog/aether_catalog.py apply rain-rings.effect --project fixtures/wait-for-me.json --attach surface=lake \\
+        --preset rain-rings.passing-shower --set strength_m=0.006
+    echo '{"op":"search","text":"rain"}' | python catalog/aether_catalog.py json
 
-Stdlib only. Reads descriptions; never renders, previews or generates media.
+`--root` selects the package (default: this repository). Loading verifies every
+manifest, preset, component digest and test scene with this repository's own
+tools/aetherlib.py; `--digest` also pins the package digest. Code is never
+imported from the selected package root, only data is read from it.
 
-INTEGRATION GATE (L0.1): the component format is owned by L0.1 and is not
-published yet. `normalize()` is the only code that knows raw field names; the
-fixtures under catalog/fixtures are synthetic stand-ins. When L0.1 lands,
-rewrite `normalize()` against its description and point the tests at the real
-starter package. No other function should need to change.
+Check and apply add the component as a new instance of a real project, compose
+the edited project with aetherlib and return the edit, its refreshed library
+lock and the transitive dependencies, or the reasons it was rejected.
+
+Stdlib only. Reads descriptions; never renders, previews, compiles or generates media.
 """
 import argparse
+import copy
+import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
 
+REPO = Path(__file__).resolve().parent.parent
 MISSING = "missing"
+
+
+def _trusted_aetherlib():
+    """Import aetherlib from this repository by exact path, never via sys.path or the package root."""
+    path = REPO / "tools" / "aetherlib.py"
+    spec = importlib.util.spec_from_file_location("aether_catalog_trusted_aetherlib", path)
+    if spec is None or not path.is_file():
+        raise ImportError(f"trusted library tooling not found at {path}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+lib = _trusted_aetherlib()
 
 
 # ---- adapter seam -----------------------------------------------------------
 
-def normalize(raw, source):
-    """Map one raw package description to a catalog entry. The only place that
-    knows the description's field names (see INTEGRATION GATE above)."""
-    for key in ("id", "kind", "version", "attaches_to"):
-        if key not in raw:
-            raise ValueError(f"{source}: missing required field '{key}'")
-    base = Path(source).parent
-    preview = raw.get("preview")
-    if not preview:
-        preview_state = {"status": MISSING, "reason": "no preview clip declared"}
-    elif (base / preview).is_file():
-        preview_state = {"status": "available", "path": preview}
-    else:
-        preview_state = {"status": MISSING, "reason": f"declared clip '{preview}' not found; not generated"}
-    cost = raw.get("preview_cost")
-    cost_state = ({"status": "measured", **cost} if cost
-                  else {"status": MISSING, "reason": "no measured preview cost recorded"})
+def normalize(m, engine):
+    """Map one verified aether.component/0.1 manifest to a catalog entry."""
+    slots = m["attach"]
+    prov = m["provenance"]
     return {
-        "id": raw["id"],
-        "name": raw.get("name", raw["id"]),
-        "kind": raw["kind"],
-        "version": raw["version"],
-        "summary": raw.get("summary", ""),
-        "tags": raw.get("tags", []),
-        "engine": raw.get("engine", {}),
-        "attaches_to": raw["attaches_to"],
-        "controls": raw.get("controls", {}),
-        "dependencies": raw.get("dependencies", []),
-        "digest": raw.get("digest") or MISSING,
-        "credits": raw.get("credits") or [],
-        "license": raw.get("license") or MISSING,
-        "preview": preview_state,
-        "preview_cost": cost_state,
-        "source": Path(source).name,
+        "id": m["id"],
+        "name": m["id"],
+        "kind": m["kind"],
+        "version": m["version"],
+        "summary": m["summary"],
+        "symbol": m["symbol"],
+        "tags": [m["symbol"], *m["provides"]],
+        "provides": m["provides"],
+        "engine": engine,
+        "attach": slots,
+        "attaches_to": sorted({s.get("capability") or s["kind"] for s in slots.values()}),
+        "controls": {c["name"]: {k: v for k, v in c.items() if k != "name"} for c in m["controls"]},
+        "dependencies": m["dependencies"],
+        "digest": m["digest"],
+        "credits": prov.get("sources", []),
+        "provenance": prov,
+        "license": m["license"],
+        # ponytail: aether.component/0.1 declares no preview clip; add one when the format does
+        "preview": {"status": MISSING, "reason": "no preview clip declared; not generated"},
+        "preview_cost": m["preview_cost"],
     }
 
 
 # ---- catalog ----------------------------------------------------------------
 
-def load(root):
-    """Load every *.json description under root into {id: entry}."""
-    catalog = {}
-    for path in sorted(Path(root).rglob("*.json")):
-        entry = normalize(json.loads(path.read_text()), path)
-        if entry["id"] in catalog:
-            raise ValueError(f"duplicate component id '{entry['id']}' in {path}")
-        catalog[entry["id"]] = entry
-    return catalog
+class Catalog(dict):
+    """{component id: entry} plus the verified package it came from."""
+
+    def __init__(self, pkg, digest):
+        super().__init__()
+        self.pkg, self.digest = pkg, digest
+
+
+def load(root=REPO, expect_digest=None):
+    """Verify the package at root with trusted aetherlib, then index its components."""
+    root = Path(root)
+    try:
+        pkg = lib.check_package(root)
+        digest = lib.package_digest(root)
+    except (ValueError, KeyError, TypeError, OSError) as e:
+        raise ValueError(f"{root}: package failed verification: {e}") from e
+    if expect_digest and digest != expect_digest:
+        raise ValueError(f"{root}: package digest {digest} is not the expected {expect_digest}")
+    cat = Catalog(pkg, digest)
+    engine = pkg.manifest["engine"]["compatible"]
+    for cid, m in pkg.components.items():
+        cat[cid] = normalize(m, engine)
+    return cat
 
 
 def _words(text):
@@ -83,7 +109,7 @@ def _words(text):
 
 
 def search(catalog, text="", kind=None, attaches_to=None):
-    """Rank entries by query words found in id, name, summary, tags and subjects."""
+    """Rank entries by query words found in id, name, tags, summary and attach targets."""
     want = _words(text)
     hits = []
     for e in catalog.values():
@@ -104,66 +130,69 @@ def search(catalog, text="", kind=None, attaches_to=None):
             for s, i in sorted(hits, key=lambda h: (-h[0], h[1]))]
 
 
-def _ver(v):
-    try:
-        return tuple(int(p) for p in str(v).split("."))
-    except ValueError:
-        return None
+def dependencies(catalog, component_id):
+    """Transitive dependencies in load order, each with its verified version and digest."""
+    order = lib.ordered_components(catalog.pkg, {component_id})
+    return [{"id": d, "version": catalog[d]["version"], "digest": catalog[d]["digest"]}
+            for d in order if d != component_id]
 
 
-def check(catalog, component_id, target, controls=None):
-    """Explain whether component_id can attach to target. Returns ok + reasons."""
+def _attempt(catalog, component_id, project, attach=None, controls=None, preset=None, instance=None):
+    """Compose the project with the component added. Returns (reasons, instance, lock)."""
     e = catalog.get(component_id)
     if e is None:
-        return {"ok": False, "component": component_id, "target": target.get("id"),
-                "reasons": [f"unknown component '{component_id}'"]}
-    reasons = []
-    provides = target.get("provides", [])
-    if not set(e["attaches_to"]) & set(provides):
-        reasons.append(f"'{e['id']}' attaches to {e['attaches_to']} but target "
-                       f"'{target.get('id')}' provides {provides}")
-    eng, lo, hi = target.get("engine"), e["engine"].get("min"), e["engine"].get("below")
-    if eng is None:
-        reasons.append("target does not state its engine version")
-    elif None in (_ver(eng), lo and _ver(lo), hi and _ver(hi)):
-        reasons.append(f"unreadable engine version: target {eng!r}, supported >={lo} <{hi}")
-    elif (lo and _ver(eng) < _ver(lo)) or (hi and _ver(eng) >= _ver(hi)):
-        reasons.append(f"engine {eng} outside supported range >={lo} <{hi}")
-    for dep in e["dependencies"]:
-        d = catalog.get(dep["id"])
-        if d is None:
-            reasons.append(f"dependency '{dep['id']}' not in catalog")
-        elif d["version"] != dep["version"]:
-            reasons.append(f"dependency '{dep['id']}' needs {dep['version']}, catalog has {d['version']}")
-    for name, value in (controls or {}).items():
-        spec = e["controls"].get(name)
-        if spec is None:
-            reasons.append(f"unknown control '{name}'")
-        elif "min" in spec or "max" in spec:
-            lo_c, hi_c = spec.get("min", float("-inf")), spec.get("max", float("inf"))
-            if not isinstance(value, (int, float)) or isinstance(value, bool):
-                reasons.append(f"control '{name}' expects a number, got {value!r}")
-            elif not lo_c <= value <= hi_c:
-                reasons.append(f"control '{name}'={value} outside {lo_c}..{hi_c} {spec.get('unit', '')}".rstrip())
-    return {"ok": not reasons, "component": e["id"], "version": e["version"],
-            "target": target.get("id"), "reasons": reasons}
+        return [f"unknown component '{component_id}'"], None, None
+    if not isinstance(project, dict) or not isinstance(project.get("engine"), dict) or "aether" not in project["engine"]:
+        return ["project does not state its Aether engine version"], None, None
+    inst = {"id": instance or e["symbol"], "component": f"{e['id']}@{e['version']}"}
+    if preset:
+        inst["preset"] = preset
+    if controls:
+        inst["controls"] = dict(controls)
+    if attach:
+        inst["attach"] = dict(attach)
+    try:
+        lib.compose(project, catalog.pkg)  # the project must already match this package's pin
+        edited = copy.deepcopy(project)
+        edited["instances"] = [*edited["instances"], inst]
+        lock = lib.compose(edited, catalog.pkg, pinned=False)["lock"]
+    except (ValueError, KeyError, TypeError, AttributeError) as err:
+        return [str(err) if isinstance(err, lib.Invalid) else f"malformed project: {type(err).__name__} {err}"], inst, None
+    return [], inst, lock
 
 
-def apply(catalog, component_id, target, controls=None):
-    """Return the project edit (as data) that attaches component to target, or the rejection."""
-    verdict = check(catalog, component_id, target, controls)
-    if not verdict["ok"]:
-        return {"applied": False, **verdict}
+def _verdict(catalog, component_id, project, attach, reasons, inst):
+    e = catalog.get(component_id, {})
+    return {"ok": not reasons, "component": component_id, "version": e.get("version"),
+            "project": project.get("title") if isinstance(project, dict) else None,
+            "instance": inst and inst["id"], "attach": attach or {}, "reasons": reasons}
+
+
+def check(catalog, component_id, project, attach=None, controls=None, preset=None, instance=None):
+    """Explain whether component_id can join project with these attachments. Returns ok + reasons."""
+    reasons, inst, _ = _attempt(catalog, component_id, project, attach, controls, preset, instance)
+    return _verdict(catalog, component_id, project, attach, reasons, inst)
+
+
+def apply(catalog, component_id, project, attach=None, controls=None, preset=None, instance=None):
+    """Return the project edit (as data) that adds the component, or the rejection."""
+    reasons, inst, lock = _attempt(catalog, component_id, project, attach, controls, preset, instance)
+    if reasons:
+        return {"applied": False, **_verdict(catalog, component_id, project, attach, reasons, inst)}
     e = catalog[component_id]
-    values = {k: s.get("default") for k, s in e["controls"].items()}
-    values.update(controls or {})
-    return {"applied": True, "edit": {
-        "op": "attach",
-        "target": target["id"],
-        "component": {"id": e["id"], "version": e["version"], "digest": e["digest"]},
-        "dependencies": e["dependencies"],
-        "controls": values,
-    }}
+    return {"applied": True,
+            "component": {"id": e["id"], "version": e["version"], "digest": e["digest"]},
+            "dependencies": dependencies(catalog, component_id),
+            "edit": {"op": "add_instance", "instance": inst, "library": lock},
+            "verified": f"composed by tools/aetherlib.py against package digest {catalog.digest}"}
+
+
+def apply_edit(project, edit):
+    """Return a copy of project with an apply() edit made: the instance appended, the lock replaced."""
+    out = copy.deepcopy(project)
+    out["instances"] = [*out["instances"], edit["instance"]]
+    out["library"] = edit["library"]
+    return out
 
 
 def query(catalog, request):
@@ -171,49 +200,63 @@ def query(catalog, request):
     op = request.get("op")
     if op == "search":
         return {"results": search(catalog, request.get("text", ""), request.get("kind"), request.get("attaches_to"))}
-    missing = [k for k in ("id", "target")[: {"show": 1, "check": 2, "apply": 2}.get(op, 0)] if k not in request]
+    if op == "package":
+        return {"id": catalog.pkg.manifest["id"], "version": catalog.pkg.manifest["version"],
+                "digest": catalog.digest, "components": sorted(catalog)}
+    missing = [k for k in ("id", "project")[: {"show": 1, "check": 2, "apply": 2}.get(op, 0)] if k not in request]
     if missing:
         return {"error": f"'{op}' request needs {missing}"}
     if op == "show":
         e = catalog.get(request["id"])
-        return e if e else {"error": f"unknown component '{request['id']}'"}
+        return {**e, "transitive_dependencies": dependencies(catalog, e["id"])} if e \
+            else {"error": f"unknown component '{request['id']}'"}
     if op in ("check", "apply"):
         fn = check if op == "check" else apply
-        return fn(catalog, request["id"], request["target"], request.get("controls"))
-    return {"error": f"unknown op '{op}'; expected search, show, check or apply"}
+        return fn(catalog, request["id"], request["project"], request.get("attach"), request.get("controls"),
+                  request.get("preset"), request.get("instance"))
+    return {"error": f"unknown op '{op}'; expected search, show, check, apply or package"}
 
 
 # ---- CLI --------------------------------------------------------------------
 
-def _controls(pairs):
+def _pairs(pairs, parse):
     out = {}
     for p in pairs or []:
         k, _, v = p.partition("=")
-        out[k] = json.loads(v)
+        out[k] = parse(v)
     return out
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--root", required=True, help="directory of component descriptions")
-    ap.add_argument("op", choices=["search", "show", "check", "apply", "json"])
+    ap.add_argument("--root", default=str(REPO), help="package root holding aether-package.json")
+    ap.add_argument("--digest", help="expected package digest (sha256:...)")
+    ap.add_argument("op", choices=["search", "show", "check", "apply", "package", "json"])
     ap.add_argument("arg", nargs="?", default="", help="search text or component id")
     ap.add_argument("--kind")
     ap.add_argument("--attaches-to")
-    ap.add_argument("--target", help="JSON file describing the target subject")
+    ap.add_argument("--project", help="project JSON file to add the component to")
+    ap.add_argument("--attach", action="append", help="slot=instance")
+    ap.add_argument("--preset")
+    ap.add_argument("--instance", help="new instance id (default: the component's symbol)")
     ap.add_argument("--set", action="append", help="control=value (JSON value)")
     a = ap.parse_args(argv)
-    catalog = load(a.root)
+    try:
+        catalog = load(a.root, a.digest)
+    except ValueError as e:
+        print(json.dumps({"error": str(e)}, indent=2))
+        return 1
     if a.op == "json":
         req = json.load(sys.stdin)
     elif a.op == "search":
         req = {"op": "search", "text": a.arg, "kind": a.kind, "attaches_to": a.attaches_to}
     else:
-        req = {"op": a.op, "id": a.arg, "controls": _controls(a.set)}
+        req = {"op": a.op, "id": a.arg, "controls": _pairs(a.set, json.loads), "attach": _pairs(a.attach, str),
+               "preset": a.preset, "instance": a.instance}
         if a.op in ("check", "apply"):
-            if not a.target:
-                ap.error(f"{a.op} needs --target")
-            req["target"] = json.loads(Path(a.target).read_text())
+            if not a.project:
+                ap.error(f"{a.op} needs --project")
+            req["project"] = json.loads(Path(a.project).read_text())
     out = query(catalog, req)
     print(json.dumps(out, indent=2))
     return 0 if not out.get("error") and out.get("ok", True) and out.get("applied", True) else 1
