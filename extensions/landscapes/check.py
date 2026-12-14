@@ -1,5 +1,6 @@
 """Serial CPU checks and optional offline compilation against the shared loader."""
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -44,6 +45,7 @@ def offline(root):
             raise ValueError(item["path"])
         if item in API["engine"]["prelude"]:
             prelude.append(data.decode())
+    visibility(prelude[0])
     sources = {"public": "\n".join(prelude + [public_source()])}
     for example in EXAMPLES:
         sources[example.stem] = prelude[0] + "\n" + lib.compose(lib.load_json(example))["metal"]
@@ -56,8 +58,33 @@ def offline(root):
             print("Compiled", name)
 
 
-def run_cpu(source, main):
+def visibility(base):
+    # Compile the pinned engine's actual noise functions as single-precision
+    # C++ alongside the composed surface. Count loop visits in this copy only.
+    noise = base[base.index("float hash("):base.index("float ridge(")]
+    noise = re.sub(r"(?<![\w.])(\d+\.\d*|\.\d+)", r"\1f", noise)
+    adapters = """
+#include <cstdio>
+float fract(float v) { return v - std::floor(v); }
+float2 fract(float2 v) { return v - floor(v); }
+float3 fract(float3 v) {
+    return v - float3(std::floor(v.x), std::floor(v.y), std::floor(v.z));
+}
+int maxSteps = 0, maxCells = 0;
+"""
+    surface = PKG.source(LAND["id"])
+    for bound, counter in [(288, "maxSteps"), (96, "maxCells")]:
+        loop = f"for (int i = 0; i < {bound}; ++i) {{"
+        assert surface.count(loop) == 1
+        surface = surface.replace(loop, loop + f" {counter} = max({counter}, i+1);")
+    source = (HERE / "scene.cpp").read_text() + adapters + noise + lib.control_struct(LAND) + surface
+    run_cpu(source, (HERE / "visibility.cpp").read_text(), engine_noise=True)
+
+
+def run_cpu(source, main, engine_noise=False):
     harness = (HERE / "queries.cpp").read_text().replace("// INSERT SOURCE", source)
+    if engine_noise:
+        harness = harness[:harness.index("float noise")] + source + "\n// PUBLIC TESTS"
     if main:
         harness = harness.split("// PUBLIC TESTS")[0] + main
     with tempfile.TemporaryDirectory() as tmp:

@@ -1,7 +1,7 @@
 {
  "format": "aether.component/0.1",
  "id": "landscape.surface",
- "version": "0.1.0",
+ "version": "0.1.1",
  "kind": "surface",
  "symbol": "landscape",
  "summary": "Valley floor, river and seeded forest crowns with shared opaque depth.",
@@ -145,7 +145,7 @@
    },
    {
     "id": "field",
-    "component": "landscape.surface@0.1.0"
+    "component": "landscape.surface@0.1.1"
    },
    {
     "id": "camera",
@@ -194,6 +194,10 @@
    {
     "version": "0.1.0",
     "change": "Initial landscape integration."
+   },
+   {
+    "version": "0.1.1",
+    "change": "Bound terrain coverage by distance and clip crowns against the same visible interval."
    }
   ]
  },
@@ -201,5 +205,5 @@
   "status": "unselected",
   "notices": []
  },
- "digest": "sha256:83b0057d7361bed55afcc6b53427bdc3833c7b286332af09592d2bfbf221a9e4"
+ "digest": "sha256:ab12e166b51dcdc9ecc4c1147bd748303a599ca536ef4284bc1822ed1e9f1549"
 }
