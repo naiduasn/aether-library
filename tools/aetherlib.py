@@ -542,7 +542,8 @@ def compose_metal(pkg, insts):
     else:
         body.append("    Pose origin = scene_pose(float3(0, 0, 0), float3(0, 0, 1), 0.);")
         body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, origin, origin);")
-    body.append("    float depth = 1.e5;")
+    if surface or shapes or geometry or by_kind.get("atmosphere") or by_kind.get("emitter"):
+        body.append("    float depth = 1.e5;")
     if surface:
         body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(casters)}, depth);")
     else:
