@@ -217,6 +217,23 @@ class Catalog(unittest.TestCase):
         self.assertIn("unknown op", query(self.cat, {"op": "delete"})["error"])
         self.assertIn("unknown component", query(self.cat, {"op": "show", "id": "nope"})["error"])
 
+    def test_attach_kind_and_stale_catalog(self):
+        self.assertIn(RAIN, [h["id"] for h in search(self.cat, attaches_to="surface")])
+        stale = copy.copy(self.cat)
+        stale.digest = "old"
+        self.assert_rejected(check(stale, RAIN, self.wait, {"surface": "lake"}), "package changed")
+
+    def test_stale_edit(self):
+        edit = apply(self.cat, RAIN, self.wait, {"surface": "lake"})["edit"]
+        with self.assertRaisesRegex(ValueError, "revision"):
+            apply_edit({**self.wait, "cues": {"friend_enters": 9}}, edit)
+
+    def test_bad_query_types(self):
+        for request in (None, [], {"op":"search","text":None}, {"op":"apply","attach":["surface"]},
+                        {"op":"apply","controls":[]}, {"op": []}, {"op": "search", "text": 1}, {"op": "show", "id": []},
+                        {"op": "apply", "id": RAIN, "project": self.wait, "controls": "invalid"}):
+            self.assertIn("error", query(self.cat, request))
+
     def test_cli_exit_codes(self):
         cases = (("apply", WAIT, "surface=lake", 0, "applied"), ("check", AFTER, "surface=boat", 1, "ok"))
         for op, project, attach, code, key in cases:

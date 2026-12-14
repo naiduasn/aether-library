@@ -23,6 +23,7 @@ Stdlib only. Reads descriptions; never renders, previews, compiles or generates 
 """
 import argparse
 import copy
+import hashlib
 import importlib.util
 import json
 import re
@@ -64,7 +65,7 @@ def normalize(m, engine):
         "provides": m["provides"],
         "engine": engine,
         "attach": slots,
-        "attaches_to": sorted({s.get("capability") or s["kind"] for s in slots.values()}),
+        "attaches_to": sorted({v for s in slots.values() for v in (s["kind"], s.get("capability")) if v}),
         "controls": {c["name"]: {k: v for k, v in c.items() if k != "name"} for c in m["controls"]},
         "dependencies": m["dependencies"],
         "digest": m["digest"],
@@ -139,6 +140,8 @@ def dependencies(catalog, component_id):
 
 def _attempt(catalog, component_id, project, attach=None, controls=None, preset=None, instance=None):
     """Compose the project with the component added. Returns (reasons, instance, lock)."""
+    if not isinstance(component_id, str) or any(x is not None and not isinstance(x, dict) for x in (attach, controls)):
+        return ["expected a component id and object attachments and controls"], None, None
     e = catalog.get(component_id)
     if e is None:
         return [f"unknown component '{component_id}'"], None, None
@@ -148,7 +151,7 @@ def _attempt(catalog, component_id, project, attach=None, controls=None, preset=
     if preset:
         inst["preset"] = preset
     if controls:
-        inst["controls"] = dict(controls)
+        inst["controls"] = copy.deepcopy(controls)
     if attach:
         inst["attach"] = dict(attach)
     try:
@@ -156,7 +159,9 @@ def _attempt(catalog, component_id, project, attach=None, controls=None, preset=
         edited = copy.deepcopy(project)
         edited["instances"] = [*edited["instances"], inst]
         lock = lib.compose(edited, catalog.pkg, pinned=False)["lock"]
-    except (ValueError, KeyError, TypeError, AttributeError) as err:
+        if lock["digest"] != catalog.digest:
+            raise lib.Invalid("package changed after catalog load")
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, OverflowError) as err:
         return [str(err) if isinstance(err, lib.Invalid) else f"malformed project: {type(err).__name__} {err}"], inst, None
     return [], inst, lock
 
@@ -183,12 +188,16 @@ def apply(catalog, component_id, project, attach=None, controls=None, preset=Non
     return {"applied": True,
             "component": {"id": e["id"], "version": e["version"], "digest": e["digest"]},
             "dependencies": dependencies(catalog, component_id),
-            "edit": {"op": "add_instance", "instance": inst, "library": lock},
+            "edit": {"op": "add_instance", "instance": inst, "library": lock,
+                     "base_sha256": hashlib.sha256(lib.canonical(project)).hexdigest()},
             "verified": f"composed by tools/aetherlib.py against package digest {catalog.digest}"}
 
 
 def apply_edit(project, edit):
     """Return a copy of project with an apply() edit made: the instance appended, the lock replaced."""
+    if edit.get("op") != "add_instance" or edit.get("base_sha256") != hashlib.sha256(lib.canonical(project)).hexdigest():
+        raise ValueError("edit does not match the current project revision")
+    edit = copy.deepcopy(edit)
     out = copy.deepcopy(project)
     out["instances"] = [*out["instances"], edit["instance"]]
     out["library"] = edit["library"]
@@ -197,6 +206,16 @@ def apply_edit(project, edit):
 
 def query(catalog, request):
     """Single machine-readable entry point for Studio and the AI assistant."""
+    if not isinstance(request, dict) or not isinstance(request.get("op"), str):
+        return {"error": "expected a request object with a string op"}
+    if not isinstance(request.get("text", ""), str):
+        return {"error": "text must be a string"}
+    for key in ("id", "instance", "preset", "kind", "attaches_to"):
+        if request.get(key) is not None and not isinstance(request[key], str):
+            return {"error": f"{key} must be a string"}
+    for key in ("attach", "controls"):
+        if key in request and not isinstance(request[key], dict):
+            return {"error": f"{key} must be an object"}
     op = request.get("op")
     if op == "search":
         return {"results": search(catalog, request.get("text", ""), request.get("kind"), request.get("attaches_to"))}
@@ -246,6 +265,14 @@ def main(argv=None):
     except ValueError as e:
         print(json.dumps({"error": str(e)}, indent=2))
         return 1
+    try:
+        return _dispatch(a, catalog, ap)
+    except (OSError, ValueError) as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 1
+
+
+def _dispatch(a, catalog, ap):
     if a.op == "json":
         req = json.load(sys.stdin)
     elif a.op == "search":
