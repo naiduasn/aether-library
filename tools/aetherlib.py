@@ -1078,11 +1078,13 @@ class _Cpu:
                 raise Invalid(f"contact {eid}: target must be {{instance, anchor, offset}}")
             self._kind(c["target"]["instance"])
             motion = self.motion_of(subject)
-            # The action that ends at this contact reaches its target there; asking it directly keeps the
-            # contact's own ring out of its height. Otherwise sample the subject at contact time.
+            # A contact is where a settle or skip reaches its target. Asking that action directly keeps the
+            # contact's own ring out of its height.
             ending = [k for k, a in enumerate(self.actions(motion) if motion in self.tracks else [])
-                      if a.get("end_s") == c["time_s"] and a.get("target") == c["target"]]
-            pos = (self.segment(motion, ending[0], c["time_s"]) if ending else self.pose(motion, c["time_s"]))["pos"]
+                      if a["kind"] in ("settle", "skip") and a.get("end_s") == c["time_s"] and a.get("target") == c["target"]]
+            if not ending:
+                raise Invalid(f"contact {eid}: no settle or skip of {motion} reaches {c['target']} at {c['time_s']} s")
+            pos = self.segment(motion, ending[0], c["time_s"])["pos"]
             if c["target"]["instance"] == self.surface:
                 gap = pos[1] - self.height(pos[0], pos[2], c["time_s"])
                 if abs(gap) > 1.e-3:
@@ -1235,7 +1237,7 @@ def compose_sound(insts, rate, duration=None):
 
 def lock(project, pkg, insts):
     # Every instance the project names, so a take that omits a contact-bound sound keeps the same lock.
-    used = {pkg.find(i["component"])["id"] for i in project["instances"]} | {x["component"]["id"] for x in insts.values()}
+    used = {pkg.find(i["component"])["id"] for i in project.get("instances", [])} | {x["component"]["id"] for x in insts.values()}
     if "connected" in project:
         used.add("track.interface")
     used = ordered_components(pkg, used)
