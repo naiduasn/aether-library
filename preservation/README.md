@@ -5,6 +5,7 @@ Offline primitives for [L0.4 · Preserve and exchange](https://github.com/naidua
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m unittest discover -s preservation/tests -v
+AETHER_ROOT=/path/to/Aether .venv/bin/python -m unittest discover -s preservation/tests -v  # also connected
 ```
 
 The tests in `test_extensions.py` use this checkout's `extensions/` and their `examples/`. The tests in `test_starter_package.py` use the L0.1 starter in the same checkout (`aether-package.json`, `components/`, `fixtures/`, `tools/aetherlib.py`). They are skipped when the starter is absent. To test against another checkout of the starter, set `AETHER_LIBRARY_ROOT` to its root.
@@ -32,7 +33,25 @@ A project that names extensions (`"extensions": ["aether.wind@0.1.0", …]`, wit
 
 L0.1's loader receives every pinned extension by its cached folder, required extensions first. It never looks up an extension in the library checkout or at another version. An extension that requires one the lock does not pin is refused (`requires extension …, which lock.json does not pin`). So is a project that names an extension the lock does not pin. Pinned extensions are checked together with their package by L0.1's `check_package`. This covers component digests, kinds, presets and the required package digest. Restoring archived extensions also requires a trusted `expected_sha256`, as for packages. Several versions of an extension can share a cache. A restored project always uses the version it pinned.
 
-**Limits.** Use `upgrade()` only for the starter in a project without extensions. For a project with extensions, re-lock the project with L0.1's tools and pin it again. Projects with a top-level `connected` key require a Director world from Aether. Preservation rejects these before composition because older composers silently ignore the timeline. `verify()` reports them as `invalid` and they cannot be pinned or packed here. External inputs, such as the sample bank, remain listed in `external` and are never bundled.
+**Limits.** Use `upgrade()` only for the starter in a project without extensions. For a project with extensions, re-lock the project with L0.1's tools and pin it again. Projects with a top-level `connected` key require a Director world from Aether. Without a trusted Director (below), preservation rejects these before composition because older composers silently ignore the timeline. `verify()` reports them as `invalid` and they cannot be pinned, packed or restored. External inputs, such as the sample bank, remain listed in `external` and are never bundled.
+
+### Connected projects (opt-in Director)
+
+`pin`, `verify`, `pack`, `restore` and `compose_project` take `director=PATH`: an Aether checkout that is already installed and trusted, such as the one used for previews. Nothing else enables it. Without it, connected projects are refused as before.
+
+```python
+ap.pin(project, cache, refs, director=AETHER_ROOT, width=960)
+sha = ap.pack(project, cache, "film.zip", director=AETHER_ROOT)
+ap.restore("film.zip", dest, empty_cache, expected_sha256=sha, director=AETHER_ROOT)
+ap.compose_project(dest, empty_cache, director=AETHER_ROOT)  # metal, sound, controls, lock, schedule, omitted, events, world
+```
+
+- **Requirements.** `director/` and `engine/base.metal` must be a clean git work tree whose `HEAD` is the project's `engine.commit`. Its `base.metal` must match the starter's `base_metal_sha256`. Director's modules are imported from `director/` without writing bytecode. The checkout may not lie inside the cache, the project or a restore's staging.
+- **Lock.** For a connected project, `lock.json` gains `director`: `engine` (`commit`, `director_sha256` over the imported Director modules, `base_metal_sha256`), `width` (the only world input outside the project, default 960) and `world_sha256`. Locks of other projects are unchanged. A `director` entry on a project without `connected` is invalid.
+- **Recompute, never trust.** No world or schedule is archived or read. `verify()` rebuilds the world with `director.connected.prepare` from `project.json`, the exact pinned cache entries and the bound width. It is `invalid` when the engine identity, width or world digest differs, or when Director refuses the project. An edit to `project.json` therefore needs a new `pin`. A forged archive whose hashes agree still fails this check in staging, so nothing is restored.
+- **Compose.** `compose_project` runs `prepare(..., verify_seeks=True)`, the same call as `director.preview --check --seeks`. It returns the scene, sound plan, controls, lock and schedule (including omissions and seek probes) without rendering.
+
+Limits: the trusted Director is executable Python from that checkout and is trusted like `tools/aetherlib.py`. A different engine commit, a dirty checkout or a checkout without git is refused rather than approximated. Preview width and the sound bank are not otherwise recorded by preservation. Rendering, decoded frames and audio are not checked here.
 
 ### Trusted tool path
 
@@ -66,6 +85,8 @@ Packages are validated by L0.1's `tools/aetherlib.py`. `trusted_lib()` loads it 
 Signing and identity verification, publishing, a public marketplace, third-party code and searches against the catalog. Without signing, anyone who controls an archive can build a different, validly sealed package and a matching lock. Record the archive SHA-256 and pass it to `restore()`.
 
 **Extensions** (`tests/test_extensions.py`). These tests use `extensions/motion/examples/released-in-the-gust.json` (motion requires wind) and `extensions/fireflies/examples/the-last-firefly.json` (fireflies requires interface). Each project is pinned, packed and restored into an empty cache. The restore installs exactly its pins, and a second restore reuses them. The restored Metal scene, sound plan, controls and lock match those composed from the checkout. Further tests cover unpinned extensions and unpinned required extensions. A SIMULATED newer wind version in the cache is not substituted. Other tests cover altered cached extensions, resealed archives whose hashes agree but whose component digests do not, and the trusted-hash requirement.
+
+**Connected** (`tests/test_connected.py`, needs `AETHER_ROOT` at the examples' engine commit, otherwise skipped). Each connected example and its README revision is pinned with the Director, packed and restored into an empty cache. Restoring without the Director writes nothing. The restored scene, sound plan, controls, lock, schedule, omissions, contacts and world equal Director's `prepare` against this checkout. Further tests cover mismatched engine commit and Director digest, changed and invalid widths, forged world digests, unpinned project edits, missing dependencies, a resealed archive with an edited project, a Director inside the cache or project, and legacy locks.
 
 ### Pending evidence
 

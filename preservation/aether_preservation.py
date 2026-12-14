@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import importlib.machinery
 import importlib.util
 import json
 import math
@@ -26,6 +27,8 @@ import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -261,23 +264,115 @@ def _load_pinned(package_dirs: dict, base_id: str):
     return lib.check_package(package_dirs[base_id], [exts[e] for e in order])
 
 
+# ---------------------------------------------------------------- connected projects (Director)
+
+def _sha_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+@functools.lru_cache(maxsize=None)
+def _load_director(root: str):
+    """`director.connected` from an explicitly supplied, already installed Aether checkout.
+
+    Returns (module, identity). The checkout must be a clean git work tree for `director/` and
+    `engine/base.metal`; identity binds its commit, the bytes of every Director module that was
+    imported and the base.metal hash. No bytecode is written into the checkout.
+    """
+    base = Path(root)
+    folder = base / "director"
+    if not (folder / "connected.py").is_file() or not (base / "engine" / "base.metal").is_file():
+        raise PreservationError(f"{root} is not an installed Aether checkout with director/connected.py")
+
+    def git(*args):
+        r = subprocess.run(["git", "--no-optional-locks", "-C", root, *args], capture_output=True, text=True)
+        if r.returncode:
+            raise PreservationError(f"Director at {root} is not a readable git checkout")
+        return r.stdout.strip()
+
+    commit = git("rev-parse", "HEAD")
+    if git("status", "--porcelain", "--untracked-files=all", "--", "director", "engine/base.metal"):
+        raise PreservationError(f"Director at {root} has local changes; use a clean checkout of the pinned engine")
+    name = "aether_trusted_director_" + _sha_bytes(root.encode())[:16]
+    spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
+    spec.submodule_search_locations = [str(folder)]
+    sys.modules[name] = importlib.util.module_from_spec(spec)
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        module = importlib.import_module(name + ".connected")
+    except Exception as e:
+        raise PreservationError(f"cannot load Director from {root}: {e}") from None
+    finally:
+        sys.dont_write_bytecode = before
+    files = sorted(Path(m.__file__) for k, m in list(sys.modules.items())
+                   if k.startswith(name + ".") and getattr(m, "__file__", None))
+    if any(folder.resolve() not in f.resolve().parents for f in files):
+        raise PreservationError("Director imported a module from outside its checkout")
+    identity = {"commit": commit,
+                "director_sha256": _sha_bytes("".join(f"{f.name}\0{sha256_file(f)}\n" for f in files).encode()),
+                "base_metal_sha256": sha256_file(base / "engine" / "base.metal")}
+    return module, identity
+
+
+def _director(director, *untrusted) -> tuple:
+    """Load the trusted Director, refusing one that lives inside a cache, project or archive staging."""
+    root = Path(director).resolve()
+    for p in untrusted:
+        p = Path(p).resolve()
+        if root == p or p in root.parents:
+            raise PreservationError(f"Director {root} must not be inside {p}")
+    return _load_director(str(root))
+
+
+def _valid_width(width) -> bool:
+    return type(width) is int and 0 < width <= 16384
+
+
+def _world(proj: dict, pkg, director, width, seeks=False):
+    """Recompute the Director world from project.json and the pinned packages. Returns (result, binding).
+
+    Nothing archived is trusted: the world is never read from a file, it is rebuilt by the
+    installed Director against the pinned cache. The binding records the engine identity, the
+    world's only external input (render width) and the recomputed world's digest.
+    """
+    if not _valid_width(width):
+        raise PreservationError(f"invalid Director width: {width!r}")
+    connected, identity = director
+    engine = proj.get("engine") if isinstance(proj.get("engine"), dict) else {}
+    if engine.get("commit") != identity["commit"]:
+        raise PreservationError(f"project engine commit {engine.get('commit')} is not the Director's {identity['commit']}")
+    if (pkg.manifest.get("engine") or {}).get("base_metal_sha256") != identity["base_metal_sha256"]:
+        raise PreservationError("Director engine/base.metal differs from the package's base_metal_sha256")
+    try:
+        result = connected.prepare(proj, trusted_lib(), pkg, width, verify_seeks=seeks)
+    except Exception as e:
+        raise PreservationError(f"project.json: Director refused: {e}") from None
+    binding = {"engine": identity, "width": width,
+               "world_sha256": _sha_bytes(_canonical(result["schedule"]["world"]))}
+    return result, binding
+
+
 def _all_components(descs) -> dict:
     return {cid: c for desc in descs for cid, c in desc["components"].items()}
 
 
-def _project_errors(project: Path, package_dirs: dict) -> list[str]:
+def _project_errors(project: Path, package_dirs: dict, director=None, bound=None) -> list[str]:
     """Compose an L0.1 project against its pinned package and extensions with L0.1's reference composition.
 
     This checks the project's own library pin, extension pins, versions, presets, ranges and
     attachments. Pinned extensions are checked together with their package even without a project.
-    Nothing renders.
+    A connected project is composed only through the trusted Director (`director`, from `_director`)
+    and must match the lock's Director binding (`bound`). Nothing renders.
     """
     proj = _aether_project(project)
     exts = [d for d in package_dirs.values() if _is_extension(d)]
     if proj is not None:
         # Older composers ignore the connected timeline and would verify a different film.
-        if "connected" in proj:
-            return ["project.json: connected projects require a Director world"]
+        if "connected" in proj and director is None:
+            return ["project.json: connected projects require a Director world (pass a trusted director)"]
+        if "connected" in proj and not isinstance(bound, dict):
+            return ["lock.json: connected project has no Director binding; pin it with a trusted director"]
+        if "connected" not in proj and bound is not None:
+            return ["lock.json: Director binding on a project without connected"]
         base = (proj.get("library") or {}).get("package")
     elif exts:
         base = ((_load_json(Path(exts[0]) / EXTENSION_FILE).get("requires") or {}).get("package") or {}).get("id")
@@ -285,6 +380,11 @@ def _project_errors(project: Path, package_dirs: dict) -> list[str]:
         return []
     try:
         pkg = _load_pinned(package_dirs, base)
+        if proj is not None and "connected" in proj:
+            found = _world(proj, pkg, director, bound.get("width"))[1]
+            return [f"lock.json: Director {k} {bound.get(k)} is not the recomputed {found[k]}"
+                    for k in sorted(found) if bound.get(k) != found[k]] + (
+                ["lock.json: unexpected Director binding keys"] if set(bound) != set(found) else [])
         if proj is not None:
             trusted_lib().compose(proj, pkg)
     except PreservationError as e:
@@ -294,13 +394,15 @@ def _project_errors(project: Path, package_dirs: dict) -> list[str]:
     return []
 
 
-def compose_project(project: Path, cache: Path) -> dict:
+def compose_project(project: Path, cache: Path, director: Path | None = None) -> dict:
     """Recompose a verified L0.1 project from its pinned cache entries only. Nothing renders.
 
     Returns L0.1's compose() result: "metal", "sound" (the sound plan), "controls" and "lock".
+    A connected project needs `director` and returns Director's prepare() result, which adds
+    "schedule" (with seek probes), "events", "omitted" and "world".
     Refuses unless verify() is ok, so it never falls back to another installed version.
     """
-    report = verify(project, cache)
+    report = verify(project, cache, director)
     if not report["ok"]:
         raise PreservationError(f"project does not verify: missing={report['missing']} "
                                 f"altered={report['altered']} invalid={report['invalid']}")
@@ -308,6 +410,9 @@ def compose_project(project: Path, cache: Path) -> dict:
     if proj is None:
         raise PreservationError("project.json is not an aether.project/0.1 project")
     pkg = _load_pinned({r["id"]: Path(r["path"]) for r in report["resolved"]}, proj["library"]["package"])
+    if "connected" in proj:
+        width = _load_json(Path(project) / "lock.json")["director"]["width"]
+        return _world(proj, pkg, _director(director, project, cache), width, seeks=True)[0]
     return trusted_lib().compose(proj, pkg)
 
 
@@ -423,11 +528,14 @@ def _write_json(path: Path, data) -> None:
 
 # ---------------------------------------------------------------- pinning
 
-def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[dict] | None = None) -> dict:
+def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[dict] | None = None,
+        director: Path | None = None, width: int = 960) -> dict:
     """Pin exact package versions from the cache into project/lock.json.
 
     Each pin records the content hash, L0.1's package digest and every component the project
     uses with its transitive dependencies. An L0.1 project.json must compose against the pins.
+    A connected project needs `director`, an installed Aether checkout at the project's engine
+    commit; the lock then also binds its engine identity, `width` and the recomputed world digest.
     """
     descs, dirs = {}, {}
     for cid, ver in refs:
@@ -441,6 +549,14 @@ def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[
             raise PreservationError(f"descriptor mismatch in {d}: {desc['id']}@{desc['version']}")
         descs[cid], dirs[cid] = desc, d
     every = _all_components(descs.values())
+    proj, bound, trusted = _aether_project(project), None, None
+    if proj is not None and "connected" in proj and director is not None:
+        trusted = _director(director, project, cache)
+        try:
+            pkg = _load_pinned(dirs, (proj.get("library") or {}).get("package"))
+        except PreservationError as e:
+            raise PreservationError(f"project does not compose against its pins: {e}") from None
+        bound = _world(proj, pkg, trusted, width)[1]
     deps = []
     for cid, desc in descs.items():
         d = dirs[cid]
@@ -449,10 +565,12 @@ def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[
         if desc["source_digest"]:
             entry["source_digest"] = desc["source_digest"]
         deps.append(entry)
-    errors = _project_errors(project, dirs)
+    errors = _project_errors(project, dirs, trusted, bound)
     if errors:
         raise PreservationError(f"project does not compose against its pins: {errors}")
     lock = {"dependencies": sorted(deps, key=lambda x: x["id"]), "external": list(external or [])}
+    if bound is not None:
+        lock["director"] = bound
     _write_json(Path(project) / "lock.json", lock)
     return lock
 
@@ -498,11 +616,12 @@ def upgrade(project: Path, cache: Path, component_id: str, new_version: str) -> 
 
 # ---------------------------------------------------------------- verification
 
-def verify(project: Path, cache: Path) -> dict:
+def verify(project: Path, cache: Path, director: Path | None = None) -> dict:
     """Check every pinned dependency against the cache without substituting anything.
 
     Returns {"ok", "resolved", "missing", "altered", "invalid", "external"}. "altered" covers
     content and digest mismatches; "invalid" lists project.json composition errors. Run this before rendering.
+    A connected project is checked only with `director` (see `pin`); its world is recomputed, never read.
     """
     lock = _load_json(Path(project) / "lock.json")
     report = {"resolved": [], "missing": [], "altered": [], "invalid": [], "external": list(lock.get("external", []))}
@@ -532,20 +651,27 @@ def verify(project: Path, cache: Path) -> dict:
         else:
             report["resolved"].append({**dep, "path": str(d)})
     if not report["missing"] and not report["altered"]:
-        report["invalid"] = _project_errors(project, {r["id"]: Path(r["path"]) for r in report["resolved"]})
+        try:
+            trusted = None if director is None else _director(director, project, cache)
+        except PreservationError as e:
+            report["invalid"] = [str(e)]
+        else:
+            report["invalid"] = _project_errors(project, {r["id"]: Path(r["path"]) for r in report["resolved"]},
+                                                trusted, lock.get("director"))
     report["ok"] = not report["missing"] and not report["altered"] and not report["invalid"]
     return report
 
 
 # ---------------------------------------------------------------- archive
 
-def pack(project: Path, cache: Path, out: Path) -> str:
+def pack(project: Path, cache: Path, out: Path, director: Path | None = None) -> str:
     """Write a portable, deterministic zip of the project and its pinned dependencies.
 
-    Refuses to pack if any pin does not verify. Returns the archive's sha256.
+    Refuses to pack if any pin does not verify. Returns the archive's sha256. No Director world
+    is archived; a connected project's lock carries only its Director binding.
     """
     project, out = Path(project), Path(out)
-    report = verify(project, cache)
+    report = verify(project, cache, director)
     if not report["ok"]:
         raise PreservationError(f"cannot pack, missing={report['missing']} altered={report['altered']} invalid={report['invalid']}")
     files = {}  # archive name -> source path
@@ -629,7 +755,8 @@ def _staged_problems(src: Path, dep: dict) -> list[str]:
         return [f"deps/{dep['id']}@{dep['version']}: {e}"]
 
 
-def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str | None = None) -> dict:
+def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str | None = None,
+            director: Path | None = None) -> dict:
     """Restore a project and install its pinned dependencies into the cache.
 
     Never overwrites a cached version: if the cache already holds the same id@version with
@@ -697,7 +824,7 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
 
         # Check the whole project in staging before writing either destination.
         if not (tampered or archive_missing or cache_conflicts):
-            staged = verify(stage / "project", stage / "deps")
+            staged = verify(stage / "project", stage / "deps", director)
             if not staged["ok"]:
                 tampered.extend(staged["invalid"] or ["component closure mismatch"])
         if not (tampered or archive_missing or cache_conflicts):
@@ -717,7 +844,7 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
                 "installed": installed, "resolved": [], "missing": archive_missing, "altered": cache_conflicts,
                 "invalid": [],
                 "external": list(lock.get("external", []))}
-    report = verify(project_dest, cache)
+    report = verify(project_dest, cache, director)
     report.update(archive_sha256=digest, tampered=tampered, unlisted=unlisted, installed=installed)
     report["ok"] = report["ok"] and not unlisted
     return report
