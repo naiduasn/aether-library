@@ -177,7 +177,7 @@
   },
   "extensions": {
    "aether.botany": "aether.botany@0.5.0 sha256:ba4dc5fd194c973bcc7a71b9b79d54d4fd5410d4fc079d7e059a9e3750d7496b",
-   "aether.interface": "aether.interface@0.1.0 sha256:c60ffe0fc127e6d26ca8ee8b139bf68f5d4c4bf5db5ca2dc230284cc9a7b7a69"
+   "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
   }
  }
 }
