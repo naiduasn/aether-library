@@ -1,0 +1,134 @@
+{
+ "format": "aether.presets/0.1",
+ "presets": [
+  {
+   "id": "botany.maple",
+   "component": "botany.geometry",
+   "version": "0.5.0",
+   "summary": "Maple samara",
+   "controls": {
+    "species": 0,
+    "length_m": 0.036,
+    "width_m": 0.012,
+    "curl_rad": 0.18,
+    "compliance": 0.015,
+    "quality": 3
+   }
+  },
+  {
+   "id": "botany.rolled",
+   "component": "botany.geometry",
+   "version": "0.5.0",
+   "summary": "Curled leaf",
+   "controls": {
+    "species": 1,
+    "length_m": 0.094,
+    "width_m": 0.039,
+    "curl_rad": 1.45,
+    "compliance": 0.08,
+    "quality": 2
+   }
+  },
+  {
+   "id": "botany.fescue",
+   "component": "botany.geometry",
+   "version": "0.5.0",
+   "summary": "Slender meadow grass",
+   "controls": {
+    "species": 2,
+    "length_m": 0.23,
+    "width_m": 0.004,
+    "curl_rad": 0.43,
+    "compliance": 0.24
+   }
+  },
+  {
+   "id": "botany.field",
+   "component": "botany.geometry",
+   "version": "0.5.0",
+   "summary": "Eight-petal daisy",
+   "controls": {
+    "species": 3,
+    "length_m": 0.31,
+    "width_m": 0.048,
+    "curl_rad": -0.12,
+    "compliance": 0.1
+   }
+  },
+  {
+   "id": "botany.parchment",
+   "component": "botany.shading",
+   "version": "0.5.0",
+   "summary": "Dry seed wing",
+   "controls": {
+    "sheet": [
+     0.72,
+     0.43,
+     0.16
+    ],
+    "rib": [
+     0.39,
+     0.17,
+     0.038
+    ],
+    "core": [
+     0.2,
+     0.068,
+     0.018
+    ],
+    "transmission": 0.56
+   }
+  },
+  {
+   "id": "botany.green",
+   "component": "botany.shading",
+   "version": "0.5.0",
+   "summary": "Green blade",
+   "controls": {
+    "sheet": [
+     0.074,
+     0.24,
+     0.025
+    ]
+   }
+  },
+  {
+   "id": "botany.ivory",
+   "component": "botany.shading",
+   "version": "0.5.0",
+   "summary": "Ivory petals",
+   "controls": {
+    "sheet": [
+     0.9,
+     0.81,
+     0.59
+    ],
+    "rib": [
+     0.12,
+     0.26,
+     0.034
+    ],
+    "transmission": 0.42
+   }
+  },
+  {
+   "id": "botany.copper",
+   "component": "botany.shading",
+   "version": "0.5.0",
+   "summary": "Copper autumn leaf",
+   "controls": {
+    "sheet": [
+     0.66,
+     0.14,
+     0.025
+    ],
+    "rib": [
+     0.33,
+     0.054,
+     0.011
+    ],
+    "roughness": 0.78
+   }
+  }
+ ]
+}

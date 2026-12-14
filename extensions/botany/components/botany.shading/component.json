@@ -1,0 +1,158 @@
+{
+ "format": "aether.component/0.1",
+ "id": "botany.shading",
+ "version": "0.5.0",
+ "kind": "shading",
+ "summary": "Veins, wrapped diffuse and transmission for botanical parts.",
+ "symbol": "botany_finish",
+ "sources": [
+  "shading.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "botany.interface",
+   "version": "0.5.0"
+  }
+ ],
+ "engine_helpers": [],
+ "provides": [
+  "botanical-shading"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "sheet",
+   "type": "float3",
+   "unit": "linear RGB",
+   "min": 0,
+   "max": 1,
+   "default": [
+    0.12,
+    0.32,
+    0.038
+   ],
+   "description": "Sheet or petal reflectance."
+  },
+  {
+   "name": "rib",
+   "type": "float3",
+   "unit": "linear RGB",
+   "min": 0,
+   "max": 1,
+   "default": [
+    0.29,
+    0.42,
+    0.064
+   ],
+   "description": "Stem and vein reflectance."
+  },
+  {
+   "name": "core",
+   "type": "float3",
+   "unit": "linear RGB",
+   "min": 0,
+   "max": 1,
+   "default": [
+    0.88,
+    0.37,
+    0.019
+   ],
+   "description": "Nut or pollen disk reflectance."
+  },
+  {
+   "name": "roughness",
+   "type": "float",
+   "unit": "1",
+   "min": 0,
+   "max": 1,
+   "default": 0.68,
+   "description": "Diffuse wrap control."
+  },
+  {
+   "name": "transmission",
+   "type": "float",
+   "unit": "1",
+   "min": 0,
+   "max": 1,
+   "default": 0.33,
+   "description": "Backlight weight on membranes."
+  },
+  {
+   "name": "footprint",
+   "type": "float",
+   "unit": "normalized uv",
+   "min": 0,
+   "max": 2,
+   "default": 0.002,
+   "description": "Filter radius in dimensionless sheet coordinates."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "root",
+    "component": "botany.motion@0.5.0"
+   },
+   {
+    "id": "green",
+    "component": "botany.shading@0.5.0"
+   },
+   {
+    "id": "blade",
+    "component": "botany.geometry@0.5.0",
+    "attach": {
+     "material": "green",
+     "motion": "root"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "controls": {
+     "distance_m": 0.4,
+     "height_m": 0.09,
+     "look_offset": [
+      0,
+      0.09,
+      0
+     ],
+     "focal": 1.4,
+     "sway_rad": 0
+    },
+    "attach": {
+     "target": "blade"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Original L0.5C code. Discovery inventory and references in Botany README.",
+  "history": [
+   {
+    "version": "0.5.0",
+    "change": "Register with hit/0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:c24e60768db77ff42f67d8d4b345f79688ffdd0d712943067914bae7248b0054",
+ "requires_hit": [
+  "n",
+  "uv",
+  "part"
+ ]
+}
