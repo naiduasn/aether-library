@@ -1,0 +1,357 @@
+{
+ "format": "aether.component/0.1",
+ "id": "paper.material",
+ "version": "0.1.0",
+ "kind": "material",
+ "summary": "Folded paper: fibre grain, gentle warp, moonlit and warm daylight response, reverse-side bounce, crease shading, foil ink and luminous edges.",
+ "symbol": "paper",
+ "sources": [
+  "paper.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "sat",
+  "noise"
+ ],
+ "provides": [
+  "paper-appearance"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "grain",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Fibre grain strength."
+  },
+  {
+   "name": "grain_scale",
+   "type": "float",
+   "default": 1.0,
+   "min": 0.1,
+   "max": 10,
+   "unit": "1",
+   "description": "Fibre grain frequency multiplier."
+  },
+  {
+   "name": "warp",
+   "type": "float",
+   "default": 0.049,
+   "min": 0,
+   "max": 0.5,
+   "unit": "1",
+   "description": "Normal warp from uneven paper."
+  },
+  {
+   "name": "moon_dir",
+   "type": "float3",
+   "default": [
+    -0.51,
+    0.63,
+    0.48
+   ],
+   "min": -1,
+   "max": 1,
+   "unit": "direction",
+   "description": "Night key light direction in the subject frame."
+  },
+  {
+   "name": "night_base",
+   "type": "float3",
+   "default": [
+    0.128,
+    0.216,
+    0.334
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Night ambient."
+  },
+  {
+   "name": "night_key",
+   "type": "float3",
+   "default": [
+    0.36,
+    0.5,
+    0.61
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Night key response."
+  },
+  {
+   "name": "night_rim",
+   "type": "float3",
+   "default": [
+    0.16,
+    0.26,
+    0.38
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Night rim."
+  },
+  {
+   "name": "day_base",
+   "type": "float3",
+   "default": [
+    0.87,
+    0.662,
+    0.46
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Day ambient."
+  },
+  {
+   "name": "day_key",
+   "type": "float3",
+   "default": [
+    1.12,
+    0.78,
+    0.43
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Direct sun response."
+  },
+  {
+   "name": "day_rim",
+   "type": "float3",
+   "default": [
+    0.63,
+    0.32,
+    0.104
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Day rim, forward scatter and leading-edge glow."
+  },
+  {
+   "name": "bounce",
+   "type": "float3",
+   "default": [
+    1.0,
+    0.53,
+    0.21
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Warm light inside folds and on the reverse."
+  },
+  {
+   "name": "crease_shadow",
+   "type": "float",
+   "default": 0.23,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Darkening along creases."
+  },
+  {
+   "name": "crease_glow",
+   "type": "float",
+   "default": 1.0,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Highlight along creases."
+  },
+  {
+   "name": "crease_night",
+   "type": "float3",
+   "default": [
+    0.31,
+    0.49,
+    0.68
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Crease highlight at night."
+  },
+  {
+   "name": "ink",
+   "type": "float3",
+   "default": [
+    0.45,
+    0.156,
+    0.036
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Foil ink base."
+  },
+  {
+   "name": "foil_glow",
+   "type": "float3",
+   "default": [
+    1.0,
+    0.59,
+    0.206
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Foil glint and sheen."
+  },
+  {
+   "name": "glint_power",
+   "type": "float",
+   "default": 23.0,
+   "min": 1,
+   "max": 256,
+   "unit": "1",
+   "description": "Foil glint sharpness."
+  },
+  {
+   "name": "seam_night",
+   "type": "float3",
+   "default": [
+    0.78,
+    1.23,
+    1.42
+   ],
+   "min": 0,
+   "max": 8,
+   "unit": "linear-rgb",
+   "description": "Luminous edge at night."
+  },
+  {
+   "name": "seam_day",
+   "type": "float3",
+   "default": [
+    3.1,
+    1.73,
+    0.79
+   ],
+   "min": 0,
+   "max": 8,
+   "unit": "linear-rgb",
+   "description": "Luminous edge by day."
+  },
+  {
+   "name": "tint",
+   "type": "float3",
+   "default": [
+    1,
+    1,
+    1
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Dye multiplier."
+  },
+  {
+   "name": "day_exposure",
+   "type": "float",
+   "default": 0.42,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Exposure reduction in full daylight."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "paper",
+    "component": "paper.material@0.1.0"
+   },
+   {
+    "id": "path",
+    "component": "flight.motion@0.1.0"
+   },
+   {
+    "id": "glider",
+    "component": "glider.shape@0.1.0",
+    "attach": {
+     "material": "paper",
+     "motion": "path"
+    }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "attach": {
+     "target": "glider"
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/paper.metal",
+    "sha256": "2d6c463204ec9ba9d74224cfa6a5c18c989cb66d68c8a8f699cd3d7eae77b8a5",
+    "symbols": [
+     "paper",
+     "pgNoise",
+     "pgHash"
+    ],
+    "lines": "24-35, 51-152"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/flight.metal",
+    "sha256": "13a10bc5cfe7a024fbfefd96a8792c60f1904d7e3a4e031f66621d4c9c835185",
+    "symbols": [
+     "shade (paper exposure)",
+     "fleet (blue dye)"
+    ],
+    "lines": "32, 84"
+   }
+  ],
+  "modifications": [
+   "Split from the glider: geometry now reports PaperSample fields instead of panel ids.",
+   "Colours and strengths exposed as controls with the original values as defaults.",
+   "pgNoise replaced by the identical base noise() - .5.",
+   "Added tint and day_exposure from Windward's shade() and fleet().",
+   "Foil sheen sweeps along the skewed sheet uv rather than the flat panel coordinate.",
+   "Windward's timed hero dimming and gold wash during the gate pass stay in Windward."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:74736181eb2d86a21a25570cfc64554eacd747aca9bb4b19a3885257b3afb1db"
+}

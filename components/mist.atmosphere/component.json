@@ -1,0 +1,215 @@
+{
+ "format": "aether.component/0.1",
+ "id": "mist.atmosphere",
+ "version": "0.1.0",
+ "kind": "atmosphere",
+ "summary": "Distance haze plus a drifting low mist layer over water, lit by the sun.",
+ "symbol": "mist",
+ "sources": [
+  "mist.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "sat",
+  "fb"
+ ],
+ "provides": [
+  "mist"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "distance_density",
+   "type": "float",
+   "default": 0.0037,
+   "min": 0,
+   "max": 0.1,
+   "unit": "1/m",
+   "description": "Haze density with distance."
+  },
+  {
+   "name": "max_distance_m",
+   "type": "float",
+   "default": 400.0,
+   "min": 1,
+   "max": 10000,
+   "unit": "m",
+   "description": "Distance used for rays that hit nothing."
+  },
+  {
+   "name": "level_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10,
+   "max": 10,
+   "unit": "m",
+   "description": "Base of the low layer."
+  },
+  {
+   "name": "layer_density",
+   "type": "float",
+   "default": 0.05,
+   "min": 0,
+   "max": 2,
+   "unit": "1/m",
+   "description": "Low layer density at its base."
+  },
+  {
+   "name": "layer_height_m",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.05,
+   "max": 50,
+   "unit": "m",
+   "description": "Height over which the layer thins by e."
+  },
+  {
+   "name": "breakup",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "How patchy the layer is."
+  },
+  {
+   "name": "breakup_scale",
+   "type": "float",
+   "default": 0.08,
+   "min": 0.001,
+   "max": 4,
+   "unit": "1/m",
+   "description": "Frequency of the patches."
+  },
+  {
+   "name": "breakup_distance_m",
+   "type": "float",
+   "default": 40.0,
+   "min": 1,
+   "max": 1000,
+   "unit": "m",
+   "description": "Range sampled for patches."
+  },
+  {
+   "name": "drift_mps",
+   "type": "float3",
+   "default": [
+    0.3,
+    0,
+    0.15
+   ],
+   "min": -10,
+   "max": 10,
+   "unit": "m/s",
+   "description": "Drift of the patches."
+  },
+  {
+   "name": "color_night",
+   "type": "float3",
+   "default": [
+    0.023,
+    0.077,
+    0.126
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Mist colour at night."
+  },
+  {
+   "name": "color_day",
+   "type": "float3",
+   "default": [
+    0.44,
+    0.185,
+    0.087
+   ],
+   "min": 0,
+   "max": 4,
+   "unit": "linear-rgb",
+   "description": "Mist colour by day."
+  },
+  {
+   "name": "sun_glow",
+   "type": "float",
+   "default": 0.35,
+   "min": 0,
+   "max": 4,
+   "unit": "1",
+   "description": "Forward scattering toward the sun."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
+    "id": "lake",
+    "component": "lake.surface@0.1.0"
+   },
+   {
+    "id": "mist",
+    "component": "mist.atmosphere@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No renders or GPU timing during the L0.1 PR phase.",
+  "measure": "Frame time at 960x402, 2 shutter samples, on the coordinator's verification Mac."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/world.metal",
+    "sha256": "eba83d0509b3b32df8486f2e7c2c006131dcd3b29cb0018cfd2faab92c867271",
+    "symbols": [
+     "sea (distance mist)"
+    ],
+    "lines": "73-74"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/vapor.metal",
+    "sha256": "d7d257518e96a707fd84c21f20f8431a1e3434766596e170c4f175d2eaaee800",
+    "symbols": [
+     "mistDensity"
+    ],
+    "lines": "2-11"
+   }
+  ],
+  "modifications": [
+   "Haze density and colours exposed as controls.",
+   "Replaced the raymarched cloud layer with an analytic height-fog integral and one fbm lookup per ray.",
+   "Added a sun-glow tint (sun_glow) and max_distance_m for rays that hit nothing, so the default haze differs from Windward's."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0"
+}

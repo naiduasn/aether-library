@@ -1,0 +1,71 @@
+{
+ "format": "aether.component/0.1",
+ "id": "scene.interface",
+ "version": "0.1.0",
+ "kind": "interface",
+ "summary": "Shared Metal types and hooks: Pose, SceneLight, PaperSample, CameraRay, the folded-triangle test and the surface hooks every scene defines.",
+ "symbol": "scene",
+ "sources": [
+  "scene.metal"
+ ],
+ "dependencies": [],
+ "engine_helpers": [
+  "sat"
+ ],
+ "provides": [
+  "scene-types"
+ ],
+ "attach": {},
+ "controls": [],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": []
+ },
+ "preview_cost": {
+  "status": "not-applicable"
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/paper.metal",
+    "sha256": "2d6c463204ec9ba9d74224cfa6a5c18c989cb66d68c8a8f699cd3d7eae77b8a5",
+    "symbols": [
+     "pgFace",
+     "pgLine"
+    ],
+    "lines": "9-23, 36-38"
+   },
+   {
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "path": "examples/windward/flight.metal",
+    "sha256": "13a10bc5cfe7a024fbfefd96a8792c60f1904d7e3a4e031f66621d4c9c835185",
+    "symbols": [
+     "localDir",
+     "shade (frame construction)"
+    ],
+    "lines": "1-3, 45-51"
+   }
+  ],
+  "modifications": [
+   "pgFace now returns barycentrics and a hit flag instead of a glider panel id.",
+   "Renamed with the scene_ prefix.",
+   "Added a sky gradient, a miss sample and surface hook prototypes."
+  ],
+  "notes": "",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328"
+}

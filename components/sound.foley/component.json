@@ -1,0 +1,160 @@
+{
+ "format": "aether.component/0.1",
+ "id": "sound.foley",
+ "version": "0.1.0",
+ "kind": "sound",
+ "summary": "Wind, rain on water, a lapping stream or a paper rustle from Resonance's procedural Foley, with fades.",
+ "symbol": "foley",
+ "sources": [],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "ambience"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "generator",
+   "type": "enum",
+   "default": "wind",
+   "unit": "1",
+   "description": "Resonance foley function.",
+   "values": [
+    "wind",
+    "rain",
+    "flow",
+    "rustle"
+   ]
+  },
+  {
+   "name": "surface",
+   "type": "enum",
+   "default": "water",
+   "unit": "1",
+   "description": "Rain surface.",
+   "values": [
+    "leaf",
+    "water"
+   ]
+  },
+  {
+   "name": "intensity",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Loudness, brightness and density."
+  },
+  {
+   "name": "start_s",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 600,
+   "unit": "s",
+   "description": "Start. Accepts a cue."
+  },
+  {
+   "name": "end_s",
+   "type": "float",
+   "default": 12.0,
+   "min": 0,
+   "max": 600,
+   "unit": "s",
+   "description": "End. Accepts a cue."
+  },
+  {
+   "name": "fade_in_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 60,
+   "unit": "s",
+   "description": "Fade in."
+  },
+  {
+   "name": "fade_out_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0,
+   "max": 60,
+   "unit": "s",
+   "description": "Fade out."
+  },
+  {
+   "name": "gain_db",
+   "type": "float",
+   "default": 0.0,
+   "min": -60,
+   "max": 12,
+   "unit": "dB",
+   "description": "Gain."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 0,
+   "min": 0,
+   "max": 2147483647,
+   "unit": "1",
+   "description": "Take seed."
+  }
+ ],
+ "binding": {
+  "engine": "resonance",
+  "module": "resonance.foley",
+  "functions": [
+   "wind",
+   "rain",
+   "flow",
+   "rustle"
+  ],
+  "surfaces": [
+   "leaf",
+   "water"
+  ],
+  "source": {
+   "repository": "https://github.com/naiduasn/Aether",
+   "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+   "path": "resonance/src/resonance/foley.py",
+   "sha256": "cbe91e0272f33187eb13f074fd5834c8067bab4b78fbefb21213b662ad74a1d1",
+   "symbols": [
+    "wind",
+    "rain",
+    "flow",
+    "rustle"
+   ],
+   "lines": "124-198"
+  }
+ },
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "wind",
+    "component": "sound.foley@0.1.0"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "not-applicable"
+ },
+ "provenance": {
+  "origin": "native",
+  "sources": [],
+  "modifications": [],
+  "notes": "Data-only binding to Resonance. No audio is stored or generated here.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First starter release candidate for L0.1."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:1c4850fe42b3b287fde885c04d4d2108c2cfeb53291a9b7d735ff4e7245e09fe"
+}
