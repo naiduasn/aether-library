@@ -270,7 +270,6 @@ def _sha_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-@functools.lru_cache(maxsize=None)
 def _load_director(root: str):
     """`director.connected` from an explicitly supplied, already installed Aether checkout.
 
@@ -289,10 +288,14 @@ def _load_director(root: str):
             raise PreservationError(f"Director at {root} is not a readable git checkout")
         return r.stdout.strip()
 
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != base:
+        raise PreservationError(f"Director at {root} must be the root of its git checkout")
     commit = git("rev-parse", "HEAD")
     if git("status", "--porcelain", "--untracked-files=all", "--", "director", "engine/base.metal"):
         raise PreservationError(f"Director at {root} has local changes; use a clean checkout of the pinned engine")
-    name = "aether_trusted_director_" + _sha_bytes(root.encode())[:16]
+    # Check the worktree on every operation. A checkout can switch commits while
+    # a long-lived caller still has the previous Director modules in sys.modules.
+    name = "aether_trusted_director_" + _sha_bytes(root.encode())[:16] + "_" + commit
     spec = importlib.machinery.ModuleSpec(name, None, is_package=True)
     spec.submodule_search_locations = [str(folder)]
     sys.modules[name] = importlib.util.module_from_spec(spec)
@@ -347,6 +350,7 @@ def _world(proj: dict, pkg, director, width, seeks=False):
     except Exception as e:
         raise PreservationError(f"project.json: Director refused: {e}") from None
     binding = {"engine": identity, "width": width,
+               "project_sha256": _sha_bytes(_canonical(proj)),
                "world_sha256": _sha_bytes(_canonical(result["schedule"]["world"]))}
     return result, binding
 
@@ -365,6 +369,8 @@ def _project_errors(project: Path, package_dirs: dict, director=None, bound=None
     """
     proj = _aether_project(project)
     exts = [d for d in package_dirs.values() if _is_extension(d)]
+    if bound is not None and proj is None:
+        return ["lock.json: Director binding requires an aether.project/0.1 project"]
     if proj is not None:
         # Older composers ignore the connected timeline and would verify a different film.
         if "connected" in proj and director is None:

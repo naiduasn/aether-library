@@ -193,6 +193,28 @@ class Connected(unittest.TestCase):
         report = ap.verify(p, self.cache, self.tmp)
         self.assertIn("not an installed Aether checkout", " ".join(report["invalid"]))
 
+    def test_director_rechecked_after_first_load(self):
+        clone = self.tmp / "aether"
+        subprocess.run(["git", "clone", "-q", "--local", AETHER, clone], check=True)
+        ap._director(clone)
+        with (clone / "director/connected.py").open("a") as f:
+            f.write("\n# uncommitted change\n")
+        with self.assertRaisesRegex(ap.PreservationError, "local changes"):
+            ap._director(clone)
+
+    def test_sound_only_edit_and_missing_project_invalidate_binding(self):
+        p, proj = self.project("the-last-ferry")
+        ap.pin(p, self.cache, self.refs(proj), director=AETHER)
+        source = p / "project.json"
+        source.write_text(json.dumps(proj, sort_keys=True))
+        self.assertTrue(ap.verify(p, self.cache, AETHER)["ok"])
+        note = next(i for i in proj["instances"] if i["id"] == "landing_note")
+        note["controls"]["velocity"] = 0.3
+        source.write_text(json.dumps(proj))
+        self.assertIn("project_sha256", " ".join(ap.verify(p, self.cache, AETHER)["invalid"]))
+        source.unlink()
+        self.assertFalse(ap.verify(p, self.cache, AETHER)["ok"])
+
     def test_legacy_projects_ignore_director_and_reject_a_binding(self):
         p = self.tmp / "gust"
         p.mkdir()
