@@ -1,0 +1,17 @@
+{
+ "film": "The Last Firefly",
+ "summary": "One light glows in a still meadow. A soft gust band answers it, reaching the near grass first, then the firefly, then the far grass. Foley can key the rustle to each arrival.",
+ "wind": {
+  "preset": "answering-ripple",
+  "cues": {"firefly_glows": 4.0},
+  "controls": {"heading_deg": 0, "seed": 11},
+  "gusts": [{"arrival_s": {"cue": "firefly_glows"}}]
+ },
+ "step_s": 0.02,
+ "consumers": [
+  {"id": "grass_near", "position_m": [1.0, 0.3, 0.0], "lag_s": 0.12, "role": "foliage bend: short stems answer almost at once"},
+  {"id": "firefly", "position_m": [2.5, 1.1, 0.8], "lag_s": 1.4, "role": "light drift: a hovering insect follows the air slowly"},
+  {"id": "grass_far", "position_m": [9.0, 0.3, 0.0], "lag_s": 0.12, "role": "foliage bend further downwind; also the last Foley rustle"}
+ ],
+ "expect_peak_order": ["grass_near", "firefly", "grass_far"]
+}

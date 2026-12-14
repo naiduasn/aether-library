@@ -1,0 +1,15 @@
+{
+ "film": "One Wish",
+ "summary": "A seed lifts from a dandelion and is carried across a valley. Two broad gusts pass; the attached seed head sways at once, the airborne seed responds late and softly, and the valley grass far downwind sees the same gust much later.",
+ "wind": {
+  "preset": "valley-crossing",
+  "controls": {"heading_deg": 90, "seed": 4242}
+ },
+ "step_s": 0.05,
+ "consumers": [
+  {"id": "seed_head", "position_m": [0.0, 0.4, 0.0], "lag_s": 0.25, "role": "stem sway of the dandelion before release"},
+  {"id": "seed_aloft", "position_m": [3.0, 25.0, 30.0], "lag_s": 2.0, "role": "pappus drift: high drag, low mass, slow to follow"},
+  {"id": "valley_grass", "position_m": [-5.0, 0.3, 80.0], "lag_s": 0.1, "role": "foliage far downwind. The field has a flat ground at origin.y, so pass heights above local ground for terrain"}
+ ],
+ "expect_peak_order": ["seed_head", "seed_aloft", "valley_grass"]
+}
