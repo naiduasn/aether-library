@@ -1,0 +1,424 @@
+{
+ "format": "aether.component/0.1",
+ "id": "wind.field",
+ "version": "0.1.0",
+ "kind": "wind",
+ "summary": "Wind velocity in m/s at any world position and absolute time: steady flow, plane gust fronts that travel downwind, seeded turbulence carried with the flow, optional height profile.",
+ "symbol": "wind_field",
+ "sources": [
+  "field.metal",
+  "entries.metal"
+ ],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "wind-field"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "heading_deg",
+   "type": "float",
+   "default": 0.0,
+   "min": -360,
+   "max": 360,
+   "unit": "deg",
+   "description": "Direction the wind blows toward: (cos h, 0, sin h). 0 blows along +X, 90 along +Z."
+  },
+  {
+   "name": "speed_mps",
+   "type": "float",
+   "default": 2.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Steady speed at ref_height_m above origin.y."
+  },
+  {
+   "name": "origin",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Reference point. Gust arrival_s is when a front crosses it; origin.y is the ground for the height profile."
+  },
+  {
+   "name": "ref_height_m",
+   "type": "float",
+   "default": 2.0,
+   "min": 0.1,
+   "max": 200,
+   "unit": "m",
+   "description": "Height above origin.y where speed_mps applies."
+  },
+  {
+   "name": "shear_exponent",
+   "type": "float",
+   "default": 0.14,
+   "min": 0,
+   "max": 0.6,
+   "unit": "1",
+   "description": "Power-law height profile (h/ref)^a, h clamped to [0.05, 1000] m and the factor to 2. 0 makes the wind uniform with height."
+  },
+  {
+   "name": "turbulence",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Eddy amplitude as a fraction of the local mean speed, steady plus gusts."
+  },
+  {
+   "name": "turbulence_scale_m",
+   "type": "float",
+   "default": 6.0,
+   "min": 0.1,
+   "max": 500,
+   "unit": "m",
+   "description": "Size of the largest eddies. Eddies travel downwind with the steady flow."
+  },
+  {
+   "name": "vertical_ratio",
+   "type": "float",
+   "default": 0.3,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Vertical eddy amplitude relative to horizontal."
+  },
+  {
+   "name": "seed",
+   "type": "float",
+   "default": 0,
+   "min": 0,
+   "max": 65535,
+   "unit": "1",
+   "description": "Changes the eddy pattern only. Gust timing never depends on it. Integer; packed as float like wind.py pack."
+  },
+  {
+   "name": "gust0_arrival_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 3600,
+   "unit": "s",
+   "description": "Gust slot 0. Film time the front crosses origin. Accepts a cue."
+  },
+  {
+   "name": "gust0_peak_mps",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Gust slot 0. Added downwind speed at the peak, before the height profile."
+  },
+  {
+   "name": "gust0_front_speed_mps",
+   "type": "float",
+   "default": 4.0,
+   "min": 0.1,
+   "max": 50,
+   "unit": "m/s",
+   "description": "Gust slot 0. Speed the front travels downwind. A point d metres downwind of origin is reached d / front_speed_mps later."
+  },
+  {
+   "name": "gust0_rise_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.001,
+   "max": 30,
+   "unit": "s",
+   "description": "Gust slot 0. Front to peak at any point (smoothstep)."
+  },
+  {
+   "name": "gust0_decay_s",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.001,
+   "max": 120,
+   "unit": "s",
+   "description": "Gust slot 0. Exponential fall time after the peak."
+  },
+  {
+   "name": "gust0_lateral_offset_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 0. Across-wind centre of the gust band, measured from origin along (-sin h, 0, cos h)."
+  },
+  {
+   "name": "gust0_lateral_width_m",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 0. Gaussian half-width of the band. 0 makes an unbounded front."
+  },
+  {
+   "name": "gust1_arrival_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 3600,
+   "unit": "s",
+   "description": "Gust slot 1. Film time the front crosses origin. Accepts a cue."
+  },
+  {
+   "name": "gust1_peak_mps",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Gust slot 1. Added downwind speed at the peak, before the height profile."
+  },
+  {
+   "name": "gust1_front_speed_mps",
+   "type": "float",
+   "default": 4.0,
+   "min": 0.1,
+   "max": 50,
+   "unit": "m/s",
+   "description": "Gust slot 1. Speed the front travels downwind. A point d metres downwind of origin is reached d / front_speed_mps later."
+  },
+  {
+   "name": "gust1_rise_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.001,
+   "max": 30,
+   "unit": "s",
+   "description": "Gust slot 1. Front to peak at any point (smoothstep)."
+  },
+  {
+   "name": "gust1_decay_s",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.001,
+   "max": 120,
+   "unit": "s",
+   "description": "Gust slot 1. Exponential fall time after the peak."
+  },
+  {
+   "name": "gust1_lateral_offset_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 1. Across-wind centre of the gust band, measured from origin along (-sin h, 0, cos h)."
+  },
+  {
+   "name": "gust1_lateral_width_m",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 1. Gaussian half-width of the band. 0 makes an unbounded front."
+  },
+  {
+   "name": "gust2_arrival_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 3600,
+   "unit": "s",
+   "description": "Gust slot 2. Film time the front crosses origin. Accepts a cue."
+  },
+  {
+   "name": "gust2_peak_mps",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Gust slot 2. Added downwind speed at the peak, before the height profile."
+  },
+  {
+   "name": "gust2_front_speed_mps",
+   "type": "float",
+   "default": 4.0,
+   "min": 0.1,
+   "max": 50,
+   "unit": "m/s",
+   "description": "Gust slot 2. Speed the front travels downwind. A point d metres downwind of origin is reached d / front_speed_mps later."
+  },
+  {
+   "name": "gust2_rise_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.001,
+   "max": 30,
+   "unit": "s",
+   "description": "Gust slot 2. Front to peak at any point (smoothstep)."
+  },
+  {
+   "name": "gust2_decay_s",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.001,
+   "max": 120,
+   "unit": "s",
+   "description": "Gust slot 2. Exponential fall time after the peak."
+  },
+  {
+   "name": "gust2_lateral_offset_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 2. Across-wind centre of the gust band, measured from origin along (-sin h, 0, cos h)."
+  },
+  {
+   "name": "gust2_lateral_width_m",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 2. Gaussian half-width of the band. 0 makes an unbounded front."
+  },
+  {
+   "name": "gust3_arrival_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 3600,
+   "unit": "s",
+   "description": "Gust slot 3. Film time the front crosses origin. Accepts a cue."
+  },
+  {
+   "name": "gust3_peak_mps",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Gust slot 3. Added downwind speed at the peak, before the height profile."
+  },
+  {
+   "name": "gust3_front_speed_mps",
+   "type": "float",
+   "default": 4.0,
+   "min": 0.1,
+   "max": 50,
+   "unit": "m/s",
+   "description": "Gust slot 3. Speed the front travels downwind. A point d metres downwind of origin is reached d / front_speed_mps later."
+  },
+  {
+   "name": "gust3_rise_s",
+   "type": "float",
+   "default": 0.5,
+   "min": 0.001,
+   "max": 30,
+   "unit": "s",
+   "description": "Gust slot 3. Front to peak at any point (smoothstep)."
+  },
+  {
+   "name": "gust3_decay_s",
+   "type": "float",
+   "default": 1.5,
+   "min": 0.001,
+   "max": 120,
+   "unit": "s",
+   "description": "Gust slot 3. Exponential fall time after the peak."
+  },
+  {
+   "name": "gust3_lateral_offset_m",
+   "type": "float",
+   "default": 0.0,
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 3. Across-wind centre of the gust band, measured from origin along (-sin h, 0, cos h)."
+  },
+  {
+   "name": "gust3_lateral_width_m",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 10000,
+   "unit": "m",
+   "description": "Gust slot 3. Gaussian half-width of the band. 0 makes an unbounded front."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 4,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0",
+    "preset": "sunlight.dawn-glow"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
+   },
+   {
+    "id": "wind",
+    "component": "wind.field@0.1.0",
+    "preset": "wind.answering-ripple"
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No GPU timing during L0.5.",
+  "measure": "Per-sample cost of wind_velocity and wind_lagged on the coordinator's verification Mac. Expected: 4 gust envelopes and, with turbulence, 6 value-noise lookups (48 hashes x3) per wind_velocity; wind_lagged is 16 of those."
+ },
+ "provenance": {
+  "origin": "native",
+  "aether_commit": "5116264",
+  "sources": [
+   {
+    "repo": "skeeto/hash-prospector",
+    "commit": "ddb158c3ca12e00baf0fb25b719bf29f236a3c1d",
+    "file": "README.md",
+    "item": "lowbias32",
+    "use": "adapted: the five-line integer hash, uint32 types in Metal",
+    "license": "Public domain (UNLICENSE at that commit)"
+   }
+  ],
+  "references": [
+   {
+    "repo": "gokayfem/glsl-studies",
+    "commit": "1dd7db63d48a661fd8d94471dfb5574ec6803c52",
+    "file": "coupled/lib/07_a_gust_through_a_dandelion_field.glsl",
+    "use": "concept only: gust arrival time grows linearly with distance downwind, shared by every subject. No code copied.",
+    "license": "MIT, Copyright (c) 2026 Gökay Aydoğan"
+   },
+   {
+    "repo": "gokayfem/shader-skills",
+    "commit": "c6b9cbd0deab5a3ccc1bdc62285e6c07d9669e60",
+    "file": "skills/shader-art-coding/showcases/examples/example-meadow-wind/after.glsl",
+    "use": "concept only: one wind for grass and loose subjects, with different response times per consumer. No code copied.",
+    "license": "MIT, Copyright (c) 2026 gokayfem"
+   }
+  ],
+  "notes": "Written for L0.5B. Frozen-turbulence advection, power-law shear and the exponential-kernel lag are textbook techniques, implemented from scratch.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First wind field for L0.5."
+   }
+  ],
+  "modifications": []
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:3426b0769248ce023a0cfcd2e42df56875dcb6a2935f3e98426c09eb2e5c0470"
+}

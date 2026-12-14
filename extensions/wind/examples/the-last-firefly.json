@@ -1,17 +1,106 @@
 {
+ "format": "aether.project/0.1",
+ "title": "The Last Firefly",
+ "duration_s": 24,
+ "fps": 24,
+ "extensions": [
+  "aether.wind@0.1.0"
+ ],
+ "cues": {
+  "firefly_glows": 4.0
+ },
+ "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "preset": "sunlight.dawn-glow"
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0"
+  },
+  {
+   "id": "wind",
+   "component": "wind.field@0.1.0",
+   "preset": "wind.answering-ripple",
+   "controls": {
+    "heading_deg": 0,
+    "seed": 11,
+    "gust0_arrival_s": {
+     "cue": "firefly_glows"
+    }
+   }
+  }
+ ],
  "film": "The Last Firefly",
  "summary": "One light glows in a still meadow. A soft gust band answers it, reaching the near grass first, then the firefly, then the far grass. Foley can key the rustle to each arrival.",
  "wind": {
   "preset": "answering-ripple",
-  "cues": {"firefly_glows": 4.0},
-  "controls": {"heading_deg": 0, "seed": 11},
-  "gusts": [{"arrival_s": {"cue": "firefly_glows"}}]
+  "cues": {
+   "firefly_glows": 4.0
+  },
+  "controls": {
+   "heading_deg": 0,
+   "seed": 11
+  },
+  "gusts": [
+   {
+    "arrival_s": {
+     "cue": "firefly_glows"
+    }
+   }
+  ]
  },
  "step_s": 0.02,
  "consumers": [
-  {"id": "grass_near", "position_m": [1.0, 0.3, 0.0], "lag_s": 0.12, "role": "foliage bend: short stems answer almost at once"},
-  {"id": "firefly", "position_m": [2.5, 1.1, 0.8], "lag_s": 1.4, "role": "light drift: a hovering insect follows the air slowly"},
-  {"id": "grass_far", "position_m": [9.0, 0.3, 0.0], "lag_s": 0.12, "role": "foliage bend further downwind; also the last Foley rustle"}
+  {
+   "id": "grass_near",
+   "position_m": [
+    1.0,
+    0.3,
+    0.0
+   ],
+   "lag_s": 0.12,
+   "role": "foliage bend: short stems answer almost at once"
+  },
+  {
+   "id": "firefly",
+   "position_m": [
+    2.5,
+    1.1,
+    0.8
+   ],
+   "lag_s": 1.4,
+   "role": "light drift: a hovering insect follows the air slowly"
+  },
+  {
+   "id": "grass_far",
+   "position_m": [
+    9.0,
+    0.3,
+    0.0
+   ],
+   "lag_s": 0.12,
+   "role": "foliage bend further downwind; also the last Foley rustle"
+  }
  ],
- "expect_peak_order": ["grass_near", "firefly", "grass_far"]
+ "expect_peak_order": [
+  "grass_near",
+  "firefly",
+  "grass_far"
+ ],
+ "library": {
+  "package": "aether.starter",
+  "version": "0.1.0",
+  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "components": {
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550",
+   "wind.field": "wind.field@0.1.0 sha256:3426b0769248ce023a0cfcd2e42df56875dcb6a2935f3e98426c09eb2e5c0470"
+  },
+  "extensions": {
+   "aether.wind": "aether.wind@0.1.0 sha256:1765f24314a9b92ae16542dff00e18f5ad91e8f8b45408153b5bd99342575c54"
+  }
+ }
 }

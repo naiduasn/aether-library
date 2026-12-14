@@ -1,7 +1,8 @@
 """Offline validation, control resolution and CPU sampling for the wind.field extension.
 
     python extensions/wind/tools/wind.py check                 validate extension.json, presets, examples, digest
-    python extensions/wind/tools/wind.py seal                  rewrite the digest after a reviewed change
+    python extensions/wind/tools/wind.py seal                  rewrite the digest after a reviewed change, then export
+    python extensions/wind/tools/wind.py export                regenerate presets.json and components/wind.field/
     python extensions/wind/tools/wind.py example <file>        print gust arrivals and consumer response peaks
     python extensions/wind/tools/wind.py sample <preset> x y z t [lag_s]
 
@@ -183,6 +184,68 @@ def check(m=None, folder=EXT):
     return m
 
 
+# Shared loader (aether.extension/0.1) view ---------------------------------------------------------
+# extension.json and wind.metal stay the source of truth. `wind.py export` derives the loader files:
+# presets.json and components/wind.field/ (component.json, field.metal = wind.metal without its
+# metal_stdlib guard, which the loader forbids). tests/test_loader.py fails if they drift.
+
+COMPONENT = EXT / "components" / "wind.field"
+STDLIB_GUARD = "#ifdef __METAL_VERSION__\n#include <metal_stdlib>\nusing namespace metal;\n#endif\n"
+LOADER_SCENE = {"duration_s": 4, "instances": [
+    {"id": "sun", "component": "sunlight.light@0.1.0", "preset": "sunlight.dawn-glow"},
+    {"id": "camera", "component": "camera.rig@0.1.0"},
+    {"id": "wind", "component": "wind.field@0.1.0", "preset": "wind.answering-ripple"}]}
+
+
+def field_source():
+    src = (EXT / "wind.metal").read_text()
+    if STDLIB_GUARD not in src:
+        raise Invalid("wind.metal lost its metal_stdlib guard; update STDLIB_GUARD")
+    return src.replace(STDLIB_GUARD, "")
+
+
+def loader_controls(m):
+    """Controls in wind.py pack order: the struct WindFieldControls is byte-identical to WindControls."""
+    out = [dict(c, type="float", description=c["description"] + " Integer; packed as float like wind.py pack.")
+           if c["name"] == "seed" else dict(c) for c in m["controls"]]
+    for i in range(m["gusts"]["max"]):
+        out += [{k: v for k, v in dict(f, name=f"gust{i}_{f['name']}", description=f"Gust slot {i}. {f['description']}").items()
+                 if k != "cue"} for f in m["gusts"]["fields"]]
+    return out
+
+
+def loader_values(controls=None, gusts=()):
+    """wind.py controls and gust list as loader control values (gust<i>_<field>)."""
+    out = dict(controls or {})
+    for i, g in enumerate(gusts):
+        out.update({f"gust{i}_{k}": v for k, v in g.items()})
+    return out
+
+
+def loader_presets(m):
+    return {"format": "aether.presets/0.1", "presets": [
+        {"id": f"wind.{name}", "component": "wind.field", "version": m["version"], "summary": p["summary"],
+         "controls": loader_values(p.get("controls"), p.get("gusts", []))} for name, p in m["presets"].items()]}
+
+
+def loader_component(m):
+    c = {"format": "aether.component/0.1", "id": "wind.field", "version": m["version"], "kind": "wind",
+         "summary": m["summary"], "symbol": "wind_field", "sources": ["field.metal", "entries.metal"],
+         "dependencies": [], "engine_helpers": [], "provides": m["provides"], "attach": {},
+         "controls": loader_controls(m), "test_scene": LOADER_SCENE, "preview_cost": m["preview_cost"],
+         "provenance": dict(m["provenance"], modifications=[]), "license": m["license"]}
+    c["digest"] = aetherlib.component_digest(COMPONENT, c)
+    return c
+
+
+def export(m):
+    COMPONENT.mkdir(parents=True, exist_ok=True)
+    (COMPONENT / "field.metal").write_text(field_source())
+    dump = lambda obj: json.dumps(obj, indent=1, ensure_ascii=False) + "\n"
+    (EXT / "presets.json").write_text(dump(loader_presets(m)))
+    (COMPONENT / "component.json").write_text(dump(loader_component(m)))
+
+
 def main(argv):
     cmd = argv[0] if argv else "check"
     m = load()
@@ -192,7 +255,10 @@ def main(argv):
     elif cmd == "seal":
         m["digest"] = digest(m)
         MANIFEST.write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n")
+        export(m)
         print(m["digest"])
+    elif cmd == "export":
+        export(m)
     elif cmd == "example":
         print(json.dumps(run_example(m, json.loads(Path(argv[1]).read_text())), indent=1))
     elif cmd == "sample":
