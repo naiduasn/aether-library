@@ -3,18 +3,23 @@
 Stdlib only. No catalog dependency, no rendering, no execution of archived content.
 
 Layout used here:
-  cache/<id>/<version>/...          shared local cache of installed components
-  project/lock.json                 exact pins: {"dependencies": [{id, version, content_sha256}],
-                                                 "external": [{name, reason}]}
+  cache/<id>/<version>/...          shared local cache. A real L0.1 package (aether-package.json,
+                                    presets.json, components/) or a synthetic test component.
+  project/project.json              optional L0.1 project (aether.project/0.1), checked by composition
+  project/lock.json                 exact pins: {"dependencies": [{id, version, content_sha256,
+                                                 source_digest, components}], "external": [{name, reason}]}
   project/presets/<name>.json       data-only presets
   <archive>.zip                     project files + deps/<id>/<version>/... + archive.json
 
-The component descriptor format belongs to L0.1. Everything that reads it goes through
-`read_descriptor`, the single adapter seam to replace when that contract is published.
+L0.1's package format is read only through `read_descriptor`, which validates packages with
+L0.1's `tools/aetherlib.py` loaded from this library checkout (see `trusted_lib`), never from a
+cache or an archive.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -45,17 +50,177 @@ class PreservationError(Exception):
     """Unsafe or invalid input. Nothing has been written when this is raised."""
 
 
-# ---------------------------------------------------------------- adapter seam (L0.1)
+# ---------------------------------------------------------------- L0.1 package contract
 
-def read_descriptor(component_dir: Path) -> dict:
-    """Return {"id", "version", "controls"} for an installed component.
+def trusted_lib():
+    """L0.1's `tools/aetherlib.py` from the library checkout that ships this module.
 
-    ponytail: provisional seam. Reads the synthetic fixture file `component.json`.
-    Replace the body with L0.1's loader once its package description is published;
-    callers only rely on id, version and optional controls {name: {"min", "max"}}.
+    AETHER_LIBRARY_ROOT may name another checkout (used to test against an unmerged starter).
+    The path never comes from a cache, project or archive: archived packages are data only.
     """
-    data = json.loads((Path(component_dir) / "component.json").read_text("utf-8"))
-    return {"id": data["id"], "version": data["version"], "controls": data.get("controls", {})}
+    root = Path(os.environ.get("AETHER_LIBRARY_ROOT") or Path(__file__).resolve().parents[1])
+    return _load_lib(str((root / "tools" / "aetherlib.py").resolve()))
+
+
+@functools.lru_cache(maxsize=None)
+def _load_lib(path: str):
+    if not Path(path).is_file():
+        raise PreservationError(f"L0.1 tools not found at {path}; real packages cannot be checked")
+    spec = importlib.util.spec_from_file_location("aether_trusted_aetherlib", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _ref(cid: str, comp: dict) -> str:
+    """Component pin in L0.1's lock form: "id@version sha256:..." (synthetic fixtures have no digest)."""
+    return f"{cid}@{comp['version']}" + (f" {comp['digest']}" if comp["digest"] else "")
+
+
+def _guard_package_paths(root: Path) -> None:
+    """Keep every file L0.1's loader will open inside the package folder."""
+    manifest = _load_json(root / "aether-package.json")
+    cids = manifest.get("components") if isinstance(manifest, dict) else None
+    if not isinstance(cids, list):
+        raise PreservationError("aether-package.json must list components")
+    for cid in cids:
+        if not isinstance(cid, str) or "/" in cid:
+            raise PreservationError(f"invalid component folder: {cid!r}")
+        safe_member_path(cid)
+        comp = _load_json(root / "components" / cid / "component.json")
+        sources = comp.get("sources") if isinstance(comp, dict) else None
+        for name in sources if isinstance(sources, list) else []:
+            p = root / "components" / cid / safe_member_path(str(name))
+            if p.is_symlink() or not p.is_file():
+                raise PreservationError(f"{cid}: source {name!r} is not a file in the package")
+
+
+def read_descriptor(package_dir: Path) -> dict:
+    """Describe an installed package or synthetic component. Raises PreservationError if it is invalid.
+
+    Returns {"id", "version", "source_digest", "components": {cid: {"version", "digest",
+    "dependencies", "controls": {name: control}}}}. A real L0.1 package is checked in full by
+    L0.1's own `check_package` (manifests, presets, digests, test scenes) and `source_digest` is
+    its package digest. A folder without aether-package.json is a synthetic test component
+    (`component.json` with id, version, controls {name: {min, max}}), with no digests.
+    """
+    d = Path(package_dir)
+    if not (d / "aether-package.json").is_file():
+        data = _load_json(d / "component.json")
+        try:
+            comp = {"version": data["version"], "digest": None, "dependencies": [], "controls": dict(data.get("controls", {}))}
+            return {"id": data["id"], "version": data["version"], "source_digest": None, "components": {data["id"]: comp}}
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            raise PreservationError(f"invalid component.json in {d}: {e}") from None
+    _guard_package_paths(d)
+    lib = trusted_lib()
+    try:
+        pkg = lib.check_package(d)
+        comps = {cid: {"version": m["version"], "digest": m["digest"],
+                       "dependencies": [x["id"] for x in m["dependencies"]],
+                       "controls": {c["name"]: c for c in m["controls"]}} for cid, m in pkg.components.items()}
+        return {"id": pkg.manifest["id"], "version": pkg.manifest["version"],
+                "source_digest": lib.package_digest(d), "components": comps}
+    except Exception as e:  # untrusted data: any failure of the checker is a refusal
+        raise PreservationError(f"invalid package in {d}: {e}") from None
+
+
+def _descriptor_problems(desc: dict, dep: dict) -> list[str]:
+    """Differences between a package as found and the pin recorded for it."""
+    ref = f"{dep.get('id')}@{dep.get('version')}"
+    if (desc["id"], desc["version"]) != (dep.get("id"), dep.get("version")):
+        return [f"{ref}: package describes itself as {desc['id']}@{desc['version']}"]
+    problems = []
+    if dep.get("source_digest") != desc["source_digest"]:
+        problems.append(f"{ref}: package digest {desc['source_digest']} is not the pinned {dep.get('source_digest')}")
+    pinned = dep.get("components", {})
+    if not isinstance(pinned, dict):
+        return problems + [f"{ref}: components must be an object"]
+    for cid, want in pinned.items():
+        comp = desc["components"].get(cid)
+        if comp is None or _ref(cid, comp) != want:
+            problems.append(f"{ref}: component {want} is not in the package")
+    return problems
+
+
+def _pins_component(dep: dict, cid, version) -> bool:
+    comps = dep.get("components")
+    return isinstance(comps, dict) and any(isinstance(r, str) and r.split(" ")[0] == f"{cid}@{version}"
+                                           for r in comps.values())
+
+
+def _aether_project(project: Path):
+    p = Path(project) / "project.json"
+    if not p.is_file():
+        return None
+    data = _load_json(p)
+    return data if isinstance(data, dict) and data.get("format") == "aether.project/0.1" else None
+
+
+def _closure(desc: dict, project: Path) -> dict:
+    """Pins for the project's components in this package plus their transitive dependencies.
+
+    Without an L0.1 project naming this package, every component is pinned.
+    """
+    comps, proj = desc["components"], _aether_project(project)
+    if proj is None or (proj.get("library") or {}).get("package") != desc["id"]:
+        want = set(comps)
+    else:
+        want = {str(i.get("component", "")).partition("@")[0] for i in proj.get("instances", [])} & set(comps)
+    stack = list(want)
+    while stack:
+        for dep in comps[stack.pop()]["dependencies"]:
+            if dep not in want:
+                want.add(dep)
+                stack.append(dep)
+    return {cid: _ref(cid, comps[cid]) for cid in sorted(want)}
+
+
+def _project_errors(project: Path, package_dirs: dict) -> list[str]:
+    """Compose an L0.1 project against its pinned package with L0.1's reference composition.
+
+    This checks the project's own library pin, versions, presets, ranges and attachments. Nothing renders.
+    """
+    proj = _aether_project(project)
+    if proj is None:
+        return []
+    pid = (proj.get("library") or {}).get("package")
+    if pid not in package_dirs:
+        return [f"project library {pid!r} is not pinned in lock.json"]
+    lib = trusted_lib()
+    try:
+        lib.compose(proj, lib.Package(package_dirs[pid]))
+    except Exception as e:
+        return [f"project.json: {e}"]
+    return []
+
+
+def install_package(source: Path, cache: Path) -> str:
+    """Install a checked L0.1 package into cache/<id>/<version>/. Returns "id@version".
+
+    Copies the package files only (never studies/, fixtures/, tests/ or tools/) and refuses to
+    replace a cached version that holds different content.
+    """
+    source = Path(source)
+    desc = read_descriptor(source)
+    if desc["source_digest"] is None:
+        raise PreservationError(f"{source} is not an L0.1 package")
+    dst = _component_dir(cache, desc["id"], desc["version"])
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp) / "pkg"
+        for f in trusted_lib().package_files(source):
+            target = stage / f.relative_to(source)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, target)
+        if read_descriptor(stage)["source_digest"] != desc["source_digest"]:
+            raise PreservationError(f"package files of {source} do not reproduce its digest")
+        if dst.exists():
+            if tree_sha256(dst) != tree_sha256(stage):
+                raise PreservationError(f"cache already holds a different {desc['id']}@{desc['version']}")
+        else:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(stage, dst)
+    return f"{desc['id']}@{desc['version']}"
 
 
 # ---------------------------------------------------------------- hashing
@@ -138,8 +303,12 @@ def _write_json(path: Path, data) -> None:
 # ---------------------------------------------------------------- pinning
 
 def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[dict] | None = None) -> dict:
-    """Pin exact component versions from the cache into project/lock.json."""
-    deps = []
+    """Pin exact package versions from the cache into project/lock.json.
+
+    Each pin records the content hash, L0.1's package digest and every component the project
+    uses with its transitive dependencies. An L0.1 project.json must compose against the pins.
+    """
+    deps, dirs = [], {}
     for cid, ver in refs:
         d = _component_dir(cache, cid, ver)
         if not d.is_dir():
@@ -147,18 +316,42 @@ def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[
         desc = read_descriptor(d)
         if (desc["id"], desc["version"]) != (cid, ver):
             raise PreservationError(f"descriptor mismatch in {d}: {desc['id']}@{desc['version']}")
-        deps.append({"id": cid, "version": ver, "content_sha256": tree_sha256(d)})
+        entry = {"id": cid, "version": ver, "content_sha256": tree_sha256(d), "components": _closure(desc, project)}
+        if desc["source_digest"]:
+            entry["source_digest"] = desc["source_digest"]
+        deps.append(entry)
+        dirs[cid] = d
+    errors = _project_errors(project, dirs)
+    if errors:
+        raise PreservationError(f"project does not compose against its pins: {errors}")
     lock = {"dependencies": sorted(deps, key=lambda x: x["id"]), "external": list(external or [])}
     _write_json(Path(project) / "lock.json", lock)
     return lock
 
 
 def upgrade(project: Path, cache: Path, component_id: str, new_version: str) -> dict:
-    """Move one project's pin of one component to another installed version. Other projects are untouched."""
+    """Move one project's pin of one package to another installed version. Other projects are untouched.
+
+    For an L0.1 project this is a project edit: instance versions and the project's library pin
+    in project.json move to the new package, through L0.1's own lock.
+    """
     lock = _load_json(Path(project) / "lock.json")
     refs = [(d["id"], new_version if d["id"] == component_id else d["version"]) for d in lock["dependencies"]]
     if component_id not in {d["id"] for d in lock["dependencies"]}:
         raise PreservationError(f"{component_id} is not a dependency of {project}")
+    proj, d = _aether_project(project), _component_dir(cache, component_id, new_version)
+    if proj is not None and (proj.get("library") or {}).get("package") == component_id and d.is_dir():
+        comps = read_descriptor(d)["components"]
+        for inst in proj.get("instances", []):
+            cid = str(inst.get("component", "")).partition("@")[0]
+            if cid in comps:
+                inst["component"] = f"{cid}@{comps[cid]['version']}"
+        lib = trusted_lib()
+        try:
+            proj["library"] = lib.compose(proj, lib.Package(d), pinned=False)["lock"]
+        except Exception as e:
+            raise PreservationError(f"project cannot move to {component_id}@{new_version}: {e}") from None
+        (Path(project) / "project.json").write_text(json.dumps(proj, indent=1, ensure_ascii=False) + "\n", "utf-8")
     return pin(project, cache, refs, lock.get("external"))
 
 
@@ -167,10 +360,11 @@ def upgrade(project: Path, cache: Path, component_id: str, new_version: str) -> 
 def verify(project: Path, cache: Path) -> dict:
     """Check every pinned dependency against the cache without substituting anything.
 
-    Returns {"ok", "resolved", "missing", "altered", "external"}. Run this before rendering.
+    Returns {"ok", "resolved", "missing", "altered", "invalid", "external"}. "altered" covers
+    content and digest mismatches; "invalid" lists project.json composition errors. Run this before rendering.
     """
     lock = _load_json(Path(project) / "lock.json")
-    report = {"resolved": [], "missing": [], "altered": [], "external": list(lock.get("external", []))}
+    report = {"resolved": [], "missing": [], "altered": [], "invalid": [], "external": list(lock.get("external", []))}
     for dep in lock["dependencies"]:
         d = _component_dir(cache, dep["id"], dep["version"])
         ref = f"{dep['id']}@{dep['version']}"
@@ -178,14 +372,16 @@ def verify(project: Path, cache: Path) -> dict:
             report["missing"].append(ref)
             continue
         try:
-            actual = tree_sha256(d)
+            same = tree_sha256(d) == dep["content_sha256"] and not _descriptor_problems(read_descriptor(d), dep)
         except PreservationError:
-            actual = None
-        if actual != dep["content_sha256"]:
+            same = False
+        if not same:
             report["altered"].append(ref)
         else:
             report["resolved"].append({**dep, "path": str(d)})
-    report["ok"] = not report["missing"] and not report["altered"]
+    if not report["missing"] and not report["altered"]:
+        report["invalid"] = _project_errors(project, {r["id"]: Path(r["path"]) for r in report["resolved"]})
+    report["ok"] = not report["missing"] and not report["altered"] and not report["invalid"]
     return report
 
 
@@ -199,7 +395,7 @@ def pack(project: Path, cache: Path, out: Path) -> str:
     project, out = Path(project), Path(out)
     report = verify(project, cache)
     if not report["ok"]:
-        raise PreservationError(f"cannot pack, missing={report['missing']} altered={report['altered']}")
+        raise PreservationError(f"cannot pack, missing={report['missing']} altered={report['altered']} invalid={report['invalid']}")
     files = {}  # archive name -> source path
     for rel, full in _walk_files(project):
         files[f"project/{rel}"] = full
@@ -274,6 +470,13 @@ def _read_untrusted_zip(archive: Path, dest: Path) -> dict:
     return manifest
 
 
+def _staged_problems(src: Path, dep: dict) -> list[str]:
+    try:
+        return [f"deps/{p}" for p in _descriptor_problems(read_descriptor(src), dep)]
+    except PreservationError as e:
+        return [f"deps/{dep['id']}@{dep['version']}: {e}"]
+
+
 def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str | None = None) -> dict:
     """Restore a project and install its pinned dependencies into the cache.
 
@@ -323,6 +526,8 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
                 archive_missing.append(ref)
             elif tree_sha256(src) != dep["content_sha256"]:
                 tampered.append(f"deps/{ref}: content does not match lock.json")
+            elif problems := _staged_problems(src, dep):
+                tampered += problems  # hashes agree but the package fails L0.1's own checks
             else:
                 dst = _component_dir(cache, dep["id"], dep["version"])
                 if not dst.exists():
@@ -342,6 +547,7 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         # Restore nothing from a tampered archive; still say what is wrong.
         return {"ok": False, "archive_sha256": digest, "tampered": tampered, "unlisted": unlisted,
                 "installed": installed, "resolved": [], "missing": archive_missing, "altered": cache_conflicts,
+                "invalid": [],
                 "external": list(lock.get("external", []))}
     report = verify(project_dest, cache)
     report.update(archive_sha256=digest, tampered=tampered, unlisted=unlisted, installed=installed)
@@ -361,9 +567,12 @@ def export_preset(project: Path, preset_name: str, author: str, permissions: dic
     _check_ref(preset_name, "1")
     preset = _load_json(Path(project) / "presets" / f"{preset_name}.json")
     lock = _load_json(Path(project) / "lock.json")
-    dep = next((d for d in lock["dependencies"] if d["id"] == preset["component"]), None)
-    if dep is None or dep["version"] != preset["component_version"]:
+    cid, ver = preset["component"], preset["component_version"]
+    dep = next((d for d in lock["dependencies"] if _pins_component(d, cid, ver)), None)
+    if dep is None:
         raise PreservationError("preset component is not pinned at that version in this project")
+    # Require the package pin and only the one component the preset sets.
+    dep = {**dep, "components": {k: v for k, v in dep["components"].items() if k == cid}}
     payload = {
         "provenance": {"author": author, "preset": preset_name},
         "permissions": permissions,
@@ -411,7 +620,8 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
         raise PreservationError("a data-only preset must require exactly one component")
     dep = comps[0]
     _check_ref(dep.get("id"), dep.get("version"))
-    if (preset.get("component"), preset.get("component_version")) != (dep["id"], dep["version"]):
+    cid, ver = preset.get("component"), preset.get("component_version")
+    if not _pins_component(dep, cid, ver):
         blocking.append("preset component does not match its requirement")
 
     controls = {}
@@ -421,7 +631,12 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
     elif tree_sha256(d) != dep.get("content_sha256"):
         blocking.append(f"installed {dep['id']}@{dep['version']} differs from the one the preset was made with")
     else:
-        controls = read_descriptor(d)["controls"]
+        desc = read_descriptor(d)
+        problems = _descriptor_problems(desc, dep)
+        blocking += problems
+        comp = desc["components"].get(cid) if isinstance(cid, str) else None
+        if not problems and comp is not None and comp["version"] == ver:
+            controls = comp["controls"]
 
     missing_caps = sorted(set(req.get("capabilities") or []) - set(capabilities))
     if missing_caps:
@@ -439,10 +654,17 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
         if controls and k not in controls:
             blocking.append(f"unknown control: {k}")
             continue
+        c = controls.get(k, {})
+        if "type" in c:  # an L0.1 control: its own type and range rules (float3 lists, enums, ints)
+            lib = trusted_lib()
+            try:
+                lib.check_value(c, v, "preset")
+            except lib.Invalid as e:
+                blocking.append(str(e))
+            continue
         if isinstance(v, bool) or not isinstance(v, (int, float, str)) or (isinstance(v, float) and not math.isfinite(v)):
             blocking.append(f"control {k} must be a number or string")
             continue
-        c = controls.get(k, {})
         if isinstance(v, (int, float)) and (v < c.get("min", v) or v > c.get("max", v)):
             blocking.append(f"control {k}={v} outside [{c.get('min')}, {c.get('max')}]")
     return {"provenance": payload["provenance"], "permissions": perms, "requires": req,
@@ -466,7 +688,8 @@ def import_preset(bundle_path: Path, project: Path, cache: Path, capabilities: s
     lock = _load_json(Path(project) / "lock.json")
     dep = bundle["payload"]["requires"]["components"][0]
     pinned = {d["id"]: d for d in lock["dependencies"]}
-    if dep["id"] in pinned and pinned[dep["id"]] != dep:
+    same = ("version", "content_sha256", "source_digest")
+    if dep["id"] in pinned and any(pinned[dep["id"]].get(k) != dep.get(k) for k in same):
         raise PreservationError(f"project pins {dep['id']}@{pinned[dep['id']]['version']}; upgrade explicitly first")
     _write_json(dest, preset)
     if dep["id"] not in pinned:
