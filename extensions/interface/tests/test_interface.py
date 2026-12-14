@@ -248,7 +248,7 @@ class Rejections(unittest.TestCase):
             p["extensions"] = refs
             self.reject(p, pattern)
         with self.assertRaisesRegex(lib.Invalid, "unknown extension"):
-            lib.Package(extensions=["aether.wind"])
+            lib.Package(extensions=["missing.fake"])
         with self.assertRaisesRegex(lib.Invalid, "is 0.1.0, not 9.9.9"):
             lib.Package(extensions=["aether.interface@9.9.9"])
 
@@ -266,6 +266,21 @@ class ExtensionRules(unittest.TestCase):
     def test_extension_pins_the_starter(self):
         self.tamper(lambda x: x["requires"]["package"].update(digest="sha256:" + "0" * 64), "written against")
         self.tamper(lambda x: x["requires"]["package"].update(version="0.2.0"), "requires aether.starter@0.2.0")
+
+        self.tamper(lambda x: x["requires"]["package"].pop("digest"), "written against")
+
+    def test_nested_links_rejected_before_loading_or_digesting(self):
+        for name in ("presets.json", "components", "components/glow.shading/extra"):
+            with self.subTest(name=name), Copy() as root:
+                folder = root / "extensions/interface"
+                path = folder / name
+                if path.exists():
+                    path.rename(root / "outside")
+                path.symlink_to(root / "outside")
+                with self.assertRaisesRegex(lib.Invalid, "symlink"):
+                    lib.check_package(root, [EXT_ID])
+                with self.assertRaisesRegex(lib.Invalid, "symlink"):
+                    lib.extension_digest(folder)
 
     def test_malformed_manifest_is_rejected(self):
         self.tamper(lambda x: x.pop("requires"), "needs requires.package")
@@ -340,6 +355,8 @@ class TestAdapter(unittest.TestCase):
             r = lib.compose(p, pkg, pinned=False)
             self.assertIn("stub_shade(i_stub, hit_to_world(h, p)", r["metal"])
             self.assertEqual(set(r["lock"]["extensions"]), {EXT_ID, "test.stub"})
+            indirect = lib.lock({"extensions": ["test.stub@0.0.1"]}, pkg, {})
+            self.assertEqual(indirect["extensions"], r["lock"]["extensions"])
             # Sibling projects that skip the interface cannot use its kinds.
             p["extensions"] = ["test.stub@0.0.1"]
             with self.assertRaisesRegex(lib.Invalid, "does not name"):
