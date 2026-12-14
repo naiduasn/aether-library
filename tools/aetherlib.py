@@ -7,6 +7,10 @@ Standard library only. Nothing here renders, compiles shaders or synthesizes aud
     python tools/aetherlib.py seal                   rewrite component digests after an edit
     python tools/aetherlib.py lock PROJECT.json      pin a project to the current package
     python tools/aetherlib.py compose PROJECT.json   print the resolved scene, sound plan and lock as JSON
+    python tools/aetherlib.py seal EXTENSION_ID      rewrite one extension's component digests
+
+Extensions are opt-in, data-only overlays under extensions/<dir>/ (see extensions/interface/README.md).
+A project names them in "extensions"; the starter package and its digest never change.
 """
 
 from hashlib import sha256
@@ -18,6 +22,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE_FILE = "aether-package.json"
 PRESETS_FILE = "presets.json"
+EXTENSION_FILE = "aether-extension.json"
 # Names defined by Aether's engine/base.metal at the tested commit. Components may call only these
 # outside their own source and scene.interface.
 BASE_HELPERS = ("PI", "TAU", "sq", "sat", "ss", "rot", "hash", "hash2", "noise", "fb", "ridge")
@@ -91,32 +96,125 @@ def package_digest(root=ROOT):
     return digest_bytes("".join(lines).encode())
 
 
+def reject_extension_links(folder):
+    if folder.is_symlink() or any(p.is_symlink() for p in folder.rglob("*")):
+        raise Invalid(f"symlink in extension {folder.name}")
+
+
+def extension_digest(folder):
+    """Digest of an extension: its manifest, presets and listed component folders, like package_digest."""
+    folder = Path(folder)
+    reject_extension_links(folder)
+    ext = load_json(folder / EXTENSION_FILE)
+    files = [folder / EXTENSION_FILE, folder / PRESETS_FILE]
+    for cid in ext["components"]:
+        files += sorted(p for p in (folder / "components" / cid).rglob("*") if p.is_file() and not p.name.startswith("."))
+    lines = sorted(f"{p.relative_to(folder).as_posix()} {digest_bytes(p.read_bytes())}\n" for p in files)
+    return digest_bytes("".join(lines).encode())
+
+
+def extension_dirs(root=ROOT):
+    """{extension id: folder} for every extensions/<dir>/aether-extension.json, one level deep only."""
+    found = {}
+    if (Path(root) / "extensions").is_symlink():
+        raise Invalid("symlink in extensions directory")
+    for path in sorted(Path(root).glob(f"extensions/*/{EXTENSION_FILE}")):
+        if path.is_symlink() or path.parent.is_symlink():
+            raise Invalid(f"symlink in extension {path.parent.name}")
+        eid = load_json(path).get("id")
+        if eid in found:
+            raise Invalid(f"duplicate extension id {eid}")
+        found[eid] = path.parent
+    return found
+
+
+def _load_components(folder, cids, components, folders, where):
+    for cid in cids:
+        if not re.fullmatch(r"[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*", cid):
+            raise Invalid(f"component {cid!r} must be a folder under components/; studies/ belongs to L0.2")
+        sub = folder / "components" / cid
+        if cid in components:
+            raise Invalid(f"duplicate component {cid} in {where}")
+        if sub.is_symlink() or (sub / "component.json").is_symlink():
+            raise Invalid(f"symlink in component {cid}")
+        components[cid] = load_json(sub / "component.json")
+        folders[cid] = sub
+
+
 class Package:
-    def __init__(self, root=ROOT):
+    """The starter package, plus any opt-in extensions named by id (found under extensions/) or by folder.
+
+    An extension only adds components, presets and kinds. It never replaces or edits anything, and the
+    loader only ever reads JSON and Metal from it.
+    """
+
+    def __init__(self, root=ROOT, extensions=()):
         self.root = Path(root)
         self.manifest = load_json(self.root / PACKAGE_FILE)
-        self.components = {}
-        for cid in self.manifest["components"]:
-            if not re.fullmatch(r"[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*", cid):
-                raise Invalid(f"component {cid!r} must be a folder under components/; studies/ belongs to L0.2")
-            folder = self.root / "components" / cid
-            if cid in self.components:
-                raise Invalid(f"duplicate component {cid}")
-            if folder.is_symlink() or (folder / "component.json").is_symlink():
-                raise Invalid(f"symlink in component {cid}")
-            self.components[cid] = load_json(folder / "component.json")
+        self.components, self.folders, self.origin = {}, {}, {}
+        _load_components(self.root, self.manifest["components"], self.components, self.folders, "package")
         presets = load_json(self.root / PRESETS_FILE)["presets"]
         self.presets = {p["id"]: p for p in presets}
         if len(self.presets) != len(presets):
             raise Invalid("duplicate preset id")
+        self.kinds = dict(self.manifest["kinds"])
+        self.extensions = {}  # id -> {"manifest", "folder", "digest"} in load order
+        for ext in extensions:
+            self.add_extension(ext)
 
-    @property
-    def kinds(self):
-        return self.manifest["kinds"]
+    def add_extension(self, ext, _chain=()):
+        """Load one extension by id or folder, after the extensions it requires."""
+        if isinstance(ext, Path):
+            folder = ext
+        else:
+            ext_id, _, version = str(ext).partition("@")
+            if ext_id in self.extensions:
+                if version and self.extensions[ext_id]["manifest"]["version"] != version:
+                    raise Invalid(f"extension {ext_id} is loaded at another version than {version}")
+                return
+            folder = extension_dirs(self.root).get(ext_id)
+            if folder is None:
+                raise Invalid(f"unknown extension {ext_id!r}; expected extensions/<dir>/{EXTENSION_FILE}")
+        reject_extension_links(folder)
+        x = load_json(folder / EXTENSION_FILE)
+        eid = x.get("id", "")
+        where = f"extension {eid}"
+        if x.get("format") != "aether.extension/0.1" or not re.fullmatch(r"[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*", eid):
+            raise Invalid(f"{folder}: format must be aether.extension/0.1 with a dotted lowercase id")
+        version_tuple(x["version"])
+        if not isinstance(ext, Path) and ext.partition("@")[2] not in ("", x["version"]):
+            raise Invalid(f"{where} is {x['version']}, not {ext.partition('@')[2]}")
+        if eid in self.extensions:
+            return
+        if eid in _chain:
+            raise Invalid(f"extension cycle at {eid}")
+        base = x.get("requires", {}).get("package")
+        if not isinstance(base, dict) or not isinstance(x.get("components"), list) or not isinstance(x.get("kinds", {}), dict):
+            raise Invalid(f"{where}: needs requires.package, a components list and a kinds object")
+        if (base["id"], base["version"]) != (self.manifest["id"], self.manifest["version"]):
+            raise Invalid(f"{where} requires {base['id']}@{base['version']}, not {self.manifest['id']}@{self.manifest['version']}")
+        if base.get("digest") != package_digest(self.root):
+            raise Invalid(f"{where} was written against package digest {base.get('digest')}")
+        for dep in x["requires"].get("extensions", []):
+            self.add_extension(f"{dep['id']}@{dep['version']}", _chain + (eid,))
+        for kind in x.get("kinds", {}):
+            if kind in self.kinds:
+                raise Invalid(f"{where} redefines kind {kind}; extensions add kinds, never replace them")
+        _load_components(folder, x["components"], self.components, self.folders, where)
+        for cid in x["components"]:
+            self.origin[cid] = eid
+        self.kinds.update(x.get("kinds", {}))
+        for p in load_json(folder / PRESETS_FILE)["presets"]:
+            if p["id"] in self.presets:
+                raise Invalid(f"{where}: duplicate preset id {p['id']}")
+            if self.origin.get(p["component"]) != eid:
+                raise Invalid(f"{where}: preset {p['id']} must target one of this extension's own components")
+            self.presets[p["id"]] = p
+        self.extensions[eid] = {"manifest": x, "folder": folder, "digest": extension_digest(folder)}
 
     def source(self, cid):
         m = self.components[cid]
-        return "".join(source_path(self.root / "components" / cid, s).read_text(encoding="utf-8") for s in m["sources"])
+        return "".join(source_path(self.folders[cid], s).read_text(encoding="utf-8") for s in m["sources"])
 
     def find(self, ref):
         cid, _, version = ref.partition("@")
@@ -161,7 +259,7 @@ def check_value(ctrl, value, where):
 
 def check_component(pkg, cid):
     m = pkg.components[cid]
-    folder = pkg.root / "components" / cid
+    folder = pkg.folders[cid]
     where = f"component {cid}"
     if m.get("format") != "aether.component/0.1" or m.get("id") != cid:
         raise Invalid(f"{where}: format must be aether.component/0.1 and id must match its folder")
@@ -185,6 +283,9 @@ def check_component(pkg, cid):
         if ctrl["type"] in ("float", "int", "float3", "ints") and ("min" not in ctrl or "max" not in ctrl):
             raise Invalid(f"{where}: numeric control {ctrl['name']} needs min and max")
         check_value(ctrl, ctrl["default"], where)
+    for slot in kind.get("required_attach", []):
+        if slot not in m["attach"] or m["attach"][slot].get("optional"):
+            raise Invalid(f"{where}: kind {m['kind']} requires attach slot {slot}")
     for req in kind.get("required_controls", []):
         if req not in names:
             raise Invalid(f"{where}: kind {m['kind']} requires control {req}")
@@ -195,6 +296,16 @@ def check_component(pkg, cid):
     for slot, spec in m["attach"].items():
         if spec["kind"] not in pkg.kinds:
             raise Invalid(f"{where}: attach slot {slot} names unknown kind {spec['kind']}")
+    for dep in m["dependencies"]:
+        if cid not in pkg.origin and dep["id"] in pkg.origin:
+            raise Invalid(f"{where}: a starter component cannot depend on extension component {dep['id']}")
+    # Hit contract: geometry lists the hit attributes it fills, shading lists the ones it reads.
+    vocab = kind.get("hit_attributes") or pkg.kinds.get(kind.get("hit_from", ""), {}).get("hit_attributes")
+    for field in ("hit_attributes", "requires_hit"):
+        if field in kind or (field == "requires_hit" and "hit_from" in kind):
+            got = m.get(field)
+            if not isinstance(got, list) or not set(got) <= set(vocab or ()) or len(set(got)) != len(got):
+                raise Invalid(f"{where}: {field} must list distinct names from {vocab}")
     if m["kind"] == "sound":
         if m["sources"] or m.get("binding", {}).get("engine") != "resonance":
             raise Invalid(f"{where}: sound components are data-only Resonance bindings")
@@ -229,7 +340,10 @@ def check_component(pkg, cid):
             if not all(s.get(k) for k in ("repository", "commit", "path", "sha256", "symbols", "lines")):
                 raise Invalid(f"{where}: each provenance source needs repository, commit, path, sha256, symbols and lines")
             if s["repository"] != pkg.manifest["engine"]["repository"]:
-                raise Invalid(f"{where}: L0.1 adopts no outside code; {s['repository']} is not Aether")
+                if cid not in pkg.origin:
+                    raise Invalid(f"{where}: L0.1 adopts no outside code; {s['repository']} is not Aether")
+                if not m["license"].get("notices") or not s.get("license"):
+                    raise Invalid(f"{where}: outside source {s['repository']} needs a license and shipped notices")
     if m["digest"] != component_digest(folder, m):
         raise Invalid(f"{where}: digest does not match its manifest and sources; run seal after review")
 
@@ -244,8 +358,8 @@ def check_preset(pkg, preset):
         check_value(controls[name], value, where)
 
 
-def check_package(root=ROOT):
-    pkg = Package(root)
+def check_package(root=ROOT, extensions=()):
+    pkg = Package(root, extensions)
     p = pkg.manifest
     if p.get("format") != "aether.package/0.1":
         raise Invalid("package format must be aether.package/0.1")
@@ -256,7 +370,10 @@ def check_package(root=ROOT):
     for preset in pkg.presets.values():
         check_preset(pkg, preset)
     for cid, m in pkg.components.items():
-        compose(dict(m["test_scene"], title=f"{cid} test scene"), pkg, pinned=False)
+        scene = dict(m["test_scene"], title=f"{cid} test scene")
+        if cid in pkg.origin:
+            scene.setdefault("extensions", [f"{e}@{x['manifest']['version']}" for e, x in pkg.extensions.items()])
+        compose(scene, pkg, pinned=False)
     return pkg
 
 
@@ -265,12 +382,19 @@ def check_package(root=ROOT):
 def resolve(project, pkg):
     """Return instances with merged controls: defaults, then preset, then project values with cues resolved."""
     cues = project.get("cues", {})
+    declared = project_extensions(project)
+    for eid, version in declared.items():
+        loaded = pkg.extensions.get(eid)
+        if loaded is None or loaded["manifest"]["version"] != version:
+            raise Invalid(f"{project.get('title')}: load extension {eid}@{version} to compose this project")
     out = {}
     for inst in project["instances"]:
         iid = inst["id"]
         if not NAME.match(iid) or iid in out:
             raise Invalid(f"instance id {iid!r} must be unique snake_case")
         m = pkg.find(inst["component"])
+        if m["id"] in pkg.origin and pkg.origin[m["id"]] not in declared:
+            raise Invalid(f"{iid}: {m['id']} comes from extension {pkg.origin[m['id']]}, which the project does not name")
         controls = {c["name"]: c for c in m["controls"]}
         values = {c["name"]: c["default"] for c in m["controls"]}
         if "preset" in inst:
@@ -315,10 +439,13 @@ def resolve(project, pkg):
             if other is None:
                 raise Invalid(f"{iid}: attach {slot} names unknown instance {target}")
             om = other["component"]
-            if om["kind"] != spec["kind"]:
+            if om["kind"] != spec["kind"] and spec["kind"] not in pkg.kinds[om["kind"]].get("satisfies", []):
                 raise Invalid(f"{iid}: {slot} needs a {spec['kind']}, but {target} is a {om['kind']}")
             if spec.get("capability") and spec["capability"] not in om["provides"]:
                 raise Invalid(f"{iid}: {slot} needs {spec['capability']}, which {om['id']} does not provide")
+            missing = [a for a in om.get("requires_hit", []) if a not in m.get("hit_attributes", [])]
+            if missing:
+                raise Invalid(f"{iid}: {om['id']} reads hit attributes {missing}, which {m['id']} does not fill")
     return out
 
 
@@ -329,6 +456,13 @@ def metal_literal(ctrl, v):
 
 def struct_name(m):
     return "".join(w.capitalize() for w in m["symbol"].split("_")) + "Controls"
+
+
+def control_struct(m):
+    """The <Symbol>Controls struct, fields in manifest control order."""
+    fields = "".join(f"    {'float' if c['type'] != 'int' and c['type'] != 'float3' else c['type']} {c['name']};\n"
+                     for c in m["controls"])
+    return f"struct {struct_name(m)} {{\n{fields}}};\n"
 
 
 def ordered_components(pkg, used):
@@ -367,9 +501,7 @@ def compose_metal(pkg, insts):
         m = pkg.components[cid]
         parts.append(f"// {cid}@{m['version']} {m['digest']}\n")
         if m["controls"]:
-            fields = "".join(f"    {'float' if c['type'] != 'int' and c['type'] != 'float3' else c['type']} {c['name']};\n"
-                             for c in m["controls"])
-            parts.append(f"struct {struct_name(m)} {{\n{fields}}};\n")
+            parts.append(control_struct(m))
         parts.append(pkg.source(cid))
     parts.append("\n// Instances\n")
     for iid, x in visual.items():
@@ -389,13 +521,15 @@ def compose_metal(pkg, insts):
     parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
 
     shapes = by_kind.get("shape", [])
+    geometry = by_kind.get("geometry", [])  # from an extension; absent in starter-only scenes
     (light,), (camera,) = by_kind["light"], by_kind["camera"]
     body = [f"    SceneLight L = {sym(light)}_light(i_{light}, t);"]
-    for s in shapes:
+    for s in shapes + geometry:
         mot = visual[s]["attach"]["motion"]
         body.append(f"    Pose pose_{s} = {sym(mot)}_motion(i_{mot}, t);")
-    casters = ", ".join(f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes) or "float4(0, -1.e6, 0, 0)"
-    body.append(f"    float4 casters[{max(1, len(shapes))}] = {{{casters}}};")
+    casters = [f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes]
+    casters += [f"float4(pose_{g}.pos, {sym(g)}_bound(i_{g}))" for g in geometry]
+    body.append(f"    float4 casters[{max(1, len(casters))}] = {{{', '.join(casters) or 'float4(0, -1.e6, 0, 0)'}}};")
     target = visual[camera]["attach"].get("target")
     if target:
         mot = visual[target]["attach"]["motion"]
@@ -406,7 +540,7 @@ def compose_metal(pkg, insts):
         body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, origin, origin);")
     body.append("    float depth = 1.e5;")
     if surface:
-        body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(shapes)}, depth);")
+        body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(casters)}, depth);")
     else:
         body.append("    float3 col = scene_sky(L, ray.d);")
     for s in shapes:
@@ -419,6 +553,16 @@ def compose_metal(pkg, insts):
         if (s.t * sc < depth) {{
             depth = s.t * sc;
             col = {sym(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
+        }}
+    }}""")
+    for g in geometry:
+        mat = visual[g]["attach"]["material"]
+        body.append(f"""    {{
+        Pose p = pose_{g};
+        SurfaceHit h = {sym(g)}_hit(i_{g}, scene_local(ray.o - p.pos, p), scene_local(ray.d, p), t);
+        if (h.t < depth) {{
+            depth = h.t;
+            col = {sym(mat)}_shade(i_{mat}, hit_to_world(h, p), ray.d, L, t);
         }}
     }}""")
     for a in by_kind.get("atmosphere", []):
@@ -467,12 +611,33 @@ def compose_sound(insts, rate, duration=None):
 
 def lock(project, pkg, insts):
     used = ordered_components(pkg, {x["component"]["id"] for x in insts.values()})
-    return {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
-            "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
+    out = {"package": pkg.manifest["id"], "version": pkg.manifest["version"], "digest": package_digest(pkg.root),
+           "components": {cid: f"{cid}@{pkg.components[cid]['version']} {pkg.components[cid]['digest']}" for cid in used}}
+    named = project_extensions(project)
+    pending = list(named)
+    while pending:
+        for dep in pkg.extensions[pending.pop()]["manifest"]["requires"].get("extensions", []):
+            if dep["id"] not in named:
+                named[dep["id"]] = dep["version"]
+                pending.append(dep["id"])
+    if named:  # only projects that opt in carry this key, so starter-only locks stay byte-identical
+        out["extensions"] = {e: f"{e}@{v} {pkg.extensions[e]['digest']}" for e, v in sorted(named.items())}
+    return out
+
+
+def project_extensions(project):
+    """{extension id: version} named by a project as "id@version" strings."""
+    named = {}
+    for ref in project.get("extensions", []):
+        eid, _, version = str(ref).partition("@")
+        if not eid or not SEMVER.match(version) or eid in named:
+            raise Invalid(f"extension reference {ref!r} must be a unique id@version")
+        named[eid] = version
+    return named
 
 
 def compose(project, pkg=None, pinned=True):
-    pkg = pkg or check_package()
+    pkg = pkg or check_package(extensions=[f"{e}@{v}" for e, v in project_extensions(project).items()])
     engine = project.get("engine")
     if engine and not in_range(engine["aether"], pkg.manifest["engine"]["compatible"]):
         raise Invalid(f"Aether {engine['aether']} is outside {pkg.manifest['engine']['compatible']}")
@@ -489,14 +654,35 @@ def check_fixtures(pkg):
         compose(load_json(path), pkg)
 
 
+def check_extensions(root=ROOT):
+    """Validate each extension on its own (with what it requires) and compose its examples."""
+    done = []
+    for eid, folder in extension_dirs(root).items():
+        pkg = check_package(root, [eid])
+        for path in sorted((folder / "examples").glob("*.json")):
+            compose(load_json(path), pkg)
+        done.append(f"{eid}@{pkg.extensions[eid]['manifest']['version']} {pkg.extensions[eid]['digest']}")
+    return done
+
+
 def main(argv):
     cmd = argv[1] if len(argv) > 1 else "check"
     if cmd == "check":
         pkg = check_package()
         check_fixtures(pkg)
         print(f"ok {pkg.manifest['id']}@{pkg.manifest['version']} {package_digest()}")
+        for line in check_extensions():
+            print(f"ok extension {line}")
     elif cmd == "digest":
         print(package_digest())
+    elif cmd == "seal" and len(argv) == 3:
+        pkg = Package(extensions=[argv[2]])
+        eid = argv[2].partition("@")[0]
+        for cid in pkg.extensions[eid]["manifest"]["components"]:
+            m = pkg.components[cid]
+            m["digest"] = component_digest(pkg.folders[cid], m)
+            (pkg.folders[cid] / "component.json").write_text(json.dumps(m, indent=1, ensure_ascii=False) + "\n")
+        print(extension_digest(pkg.extensions[eid]["folder"]))
     elif cmd == "seal":
         pkg = Package()
         for cid, m in pkg.components.items():

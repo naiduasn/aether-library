@@ -1,0 +1,13 @@
+{
+  "extension": "aether.botany@0.5.0",
+  "meadow": [
+    {"geometry":"fescue","material":"green","seed":19,"root_m":[-0.04,0,0.02]},
+    {"geometry":"fescue","material":"green","seed":23,"root_m":[-0.034,0,0.01],"controls":{"length_m":0.16,"curl_rad":-0.35}},
+    {"geometry":"field","material":"ivory","seed":32,"root_m":[0,0,0]},
+    {"geometry":"rolled","material":"green","seed":8,"root_m":[0.04,0,-0.02],"controls":{"quality":1}}
+  ],
+  "closeup": [
+    {"geometry":"maple","material":"parchment","seed":2,"root_m":[0,0,0]},
+    {"geometry":"rolled","material":"copper","seed":8,"root_m":[0.024,-0.039,-0.014],"controls":{"quality":3}}
+  ]
+}

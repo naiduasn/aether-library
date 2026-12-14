@@ -1,0 +1,152 @@
+{
+ "format": "aether.component/0.1",
+ "id": "weather.atmosphere",
+ "version": "0.1.0",
+ "kind": "atmosphere",
+ "symbol": "weather",
+ "summary": "Drifting slab clouds clipped at scene depth.",
+ "sources": [
+  "clouds.metal",
+  "atmosphere.metal"
+ ],
+ "dependencies": [
+  {
+   "id": "scene.interface",
+   "version": "0.1.0"
+  }
+ ],
+ "engine_helpers": [
+  "noise",
+  "fb"
+ ],
+ "provides": [
+  "cloud-layer"
+ ],
+ "attach": {},
+ "controls": [
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 37,
+   "min": 0,
+   "max": 2147483647,
+   "unit": "seed",
+   "description": "World variation and cell keys"
+  },
+  {
+   "name": "base_m",
+   "type": "float",
+   "default": 180,
+   "min": -500,
+   "max": 9000,
+   "unit": "m",
+   "description": "Cloud bottom Y"
+  },
+  {
+   "name": "thickness_m",
+   "type": "float",
+   "default": 80,
+   "min": 1,
+   "max": 3000,
+   "unit": "m",
+   "description": "Vertical cloud extent"
+  },
+  {
+   "name": "scale_m",
+   "type": "float",
+   "default": 220,
+   "min": 1,
+   "max": 5000,
+   "unit": "m",
+   "description": "Horizontal weather scale"
+  },
+  {
+   "name": "coverage",
+   "type": "float",
+   "default": 0.45,
+   "min": 0,
+   "max": 1,
+   "unit": "fraction",
+   "description": "Weather threshold bias, zero disables clouds"
+  },
+  {
+   "name": "wind_mps",
+   "type": "float3",
+   "default": [
+    4,
+    0,
+    1
+   ],
+   "min": -100,
+   "max": 100,
+   "unit": "m/s",
+   "description": "Constant horizontal velocity (X and Z). Y is ignored."
+  }
+ ],
+ "test_scene": {
+  "duration_s": 8,
+  "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0",
+    "preset": "sunlight.clearing"
+   },
+   {
+    "id": "field",
+    "component": "weather.atmosphere@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0",
+    "controls": {
+     "distance_m": 42,
+     "height_m": 8,
+     "look_offset": [
+      0,
+      6,
+      0
+     ],
+     "yaw_rad": 0,
+     "focal": 0.86,
+     "frame_y": 0,
+     "sway_rad": 0
+    }
+   }
+  ]
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "Awaiting coordinator GPU verification."
+ },
+ "provenance": {
+  "origin": "extracted",
+  "sources": [
+   {
+    "path": "examples/atmosphere/flight.metal",
+    "lines": "5-56",
+    "sha256": "b94bec0080afb7877812936ebf16bf81545290538e568a16f00ad928e77ab948",
+    "repository": "https://github.com/naiduasn/Aether",
+    "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66",
+    "symbols": [
+     "cloud",
+     "cloudInterval"
+    ]
+   }
+  ],
+  "modifications": [
+   "Local slab and procedural weather in place of spherical shells and volume texture",
+   "Added depth-limited optical thickness and sunlight tint."
+  ],
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "Initial landscape integration."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:3ac61c0a4bee9db638549513901c0fe34256fd5364c5aaff4b999d41aaad5dd0"
+}
