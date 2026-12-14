@@ -207,6 +207,31 @@ class Ferry(unittest.TestCase):
         for t in [k * .25 for k in range(15)]:  # before the first lift at 3.5 s
             self.assertEqual(self.pose(self.first, "seed_rest", t), self.pose(self.second, "seed_rest", t))
 
+    def test_release_speed_carries_into_turn_and_settle(self):
+        v = [.3, .1, 0.]
+        for kind in ("turn", "settle"):
+            w = copy.deepcopy(self.first)
+            track = w["tracks"]["seed_rest"]
+            track[-1]["end_s"] = 8.
+            track.extend([dict(kind="release", start_s=8., end_s=9., velocity_mps=v),
+                          dict(kind=kind, start_s=9., end_s=11., target=track[0]["target"])])
+            h = 1e-5
+            at, after = [self.pose(w, "seed_rest", t)["pos"] for t in (9., 9. + h)]
+            self.assertLess(dist([(b - a) / h for a, b in zip(at, after)], v), 1e-4)
+            if kind == "turn":
+                end, coast = [self.pose(w, "seed_rest", t)["pos"] for t in (11., 11.5)]
+                self.assertAlmostEqual(dist(end, coast) * 2, math.hypot(*v))
+
+    def test_turn_target_cycle(self):
+        w = copy.deepcopy(self.first)
+        w["contacts"] = {}
+        w["tracks"]["seed_rest"] = [dict(kind="turn", start_s=1., end_s=2., speed_mps=1.,
+                                        target={"instance": "seed", "anchor": "origin", "offset": [0, 0, 0]})]
+        with self.assertRaisesRegex(lib.Invalid, "depends on itself"):
+            self.pose(w, "seed_rest", 1.5)
+        with self.assertRaisesRegex(lib.Invalid, "depends on itself"):
+            lib.compose(self.project, self.pkg, world=w)
+
     def test_no_jumps_at_joins(self):
         h = 1e-4
         for world in (self.first, self.second):
@@ -277,11 +302,12 @@ class Stones(unittest.TestCase):
 
     def test_rings_start_after_their_contact(self):
         cpu = lib._Cpu(self.pkg, lib.resolve(self.project, self.pkg, self.first), self.first)
-        touch = cpu.contact("touch2")
+        touch = cpu.contact("touch1")
         x, _, z = touch["position_m"]
-        rings = lambda t: cpu._rings("rings", x + .03, z, t)
-        self.assertEqual(rings(touch["time_s"]), cpu._rings("rings", x + .03, z, touch["time_s"]))
-        self.assertNotEqual(rings(touch["time_s"] + .1), 0.)
+        rings = lambda t: cpu._rings("rings", x + .0075, z, t)
+        self.assertEqual(rings(touch["time_s"] - .001), 0.)
+        self.assertEqual(rings(touch["time_s"]), 0.)
+        self.assertLess(rings(touch["time_s"] + .05), -.003)
 
     def test_contact_must_end_its_action(self):
         w = copy.deepcopy(self.first)

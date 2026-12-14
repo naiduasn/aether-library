@@ -43,7 +43,7 @@ Anchors are data in [aether-extension.json](aether-extension.json): `origin` for
 
 ### Actions
 
-Times are absolute seconds. Every action starts from the entry state: the pose and velocity (central difference, ±1 ms) that the previous action or the base motion has at `start_s`. The composer writes entry states and fixed end points as literals computed by the CPU reference. A moving target is evaluated at shutter time in Metal. As a result, CPU and Metal agree at every join.
+Times are absolute seconds. Each action starts at the previous pose. Settle and turn inherit the incoming velocity. The composer uses the declared velocity at a release or sink endpoint, a backward difference over at most 1 ms at a ride or skip endpoint, and a central difference (±1 ms) elsewhere. A bounce changes velocity on contact. Release and sink set their own outgoing velocity. The composer writes entry states and fixed end points from the CPU reference into the shader. Metal evaluates moving targets at shutter time.
 
 | Kind | Motion | After `end_s` |
 | --- | --- | --- |
@@ -94,7 +94,7 @@ The tests cover the following:
 - Legacy projects compose exactly like the `08e5d17` composer.
 - World shape rejections, bad tracks, bindings and cycles.
 - Each of the three revisions: sample positions, locks, unchanged controls and poses, and contacts on the water.
-- Ring and tap omission, C1 joins, seek repeatability, the moving deck evaluated in Metal, and wind and width codegen.
+- Ring and tap omission, velocity continuity at the tested settle and turn joins, seek repeatability, the moving deck evaluated in Metal, and wind and width codegen.
 
 
 ## Pending
@@ -107,6 +107,7 @@ These checks wait for the coordinator's sequential pass after the related PRs me
 
 Known limits:
 
+- Keep connected projects with their pinned checkouts. Offline preservation cannot reconstruct a Director world yet, so it refuses to pin, pack or restore these projects.
 - `deck` is placed for the default hull proportions.
 - Frames blend by normalized lerp, which is not suitable for a half turn.
 - The surface normal for a surface target uses a 5 cm difference.

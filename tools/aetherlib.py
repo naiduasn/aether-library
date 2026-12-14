@@ -1005,10 +1005,21 @@ class _Cpu:
             if key in self._busy:
                 raise Invalid(f"track {motion} depends on itself through its targets")
             self._busy.add(key)
-            s = self.actions(motion)[k]["start_s"]
+            actions = self.actions(motion)
+            s = actions[k]["start_s"]
             f = (lambda t: self.base(motion, t)) if k == 0 else (lambda t: self.segment(motion, k - 1, t))
-            v = _mul(_sub(f(s + STEP_S)["pos"], f(s - STEP_S)["pos"]), 1. / (2 * STEP_S))
-            self._entries[key] = (f(s), v)
+            pose = f(s)
+            prev = actions[k - 1] if k else None
+            # A clamped predecessor is stationary beyond its end. Sampling
+            # across that boundary would halve the incoming velocity.
+            if prev and prev["end_s"] == s and prev["kind"] in ("release", "sink"):
+                v = prev["velocity_mps"]
+            elif prev and prev["end_s"] == s and prev["kind"] in ("ride", "skip"):
+                h = min(STEP_S, s - prev["start_s"])
+                v = _mul(_sub(pose["pos"], f(s - h)["pos"]), 1. / h)
+            else:
+                v = _mul(_sub(f(s + STEP_S)["pos"], f(s - STEP_S)["pos"]), 1. / (2 * STEP_S))
+            self._entries[key] = (pose, v)
             self._busy.discard(key)
         return self._entries[key]
 
@@ -1016,7 +1027,14 @@ class _Cpu:
         """Fixed end point of a turn or skip, and the turn's exit velocity."""
         a = self.actions(motion)[k]
         e, ve = self.entry(motion, k)
-        x = self.anchor(a["target"], a["end_s"])["pos"]
+        key = ("target", motion, k)
+        if key in self._busy:
+            raise Invalid(f"track {motion} depends on itself through its targets")
+        self._busy.add(key)
+        try:
+            x = self.anchor(a["target"], a["end_s"])["pos"]
+        finally:
+            self._busy.remove(key)
         if a["kind"] == "skip":
             return x, None
         speed = a.get("speed_mps", math.sqrt(_dot(ve, ve)))
