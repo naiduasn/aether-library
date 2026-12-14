@@ -1,0 +1,26 @@
+{
+ "format": "aether.extension/0.1",
+ "id": "aether.lighting",
+ "version": "0.1.0",
+ "summary": "Single-bounce illumination for open water and subjects.",
+ "requires": {
+  "package": {
+   "id": "aether.starter",
+   "version": "0.1.0",
+   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+  }
+ },
+ "components": [
+  "skyfill.illumination"
+ ],
+ "presets": "presets.json",
+ "kinds": {
+  "illumination": {
+   "entries": [
+    "light"
+   ],
+   "max": 1,
+   "signature": "SceneLight skyfill_light(constant SkyfillControls& c, SceneLight L, float t)"
+  }
+ }
+}

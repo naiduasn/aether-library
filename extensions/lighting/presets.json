@@ -1,0 +1,12 @@
+{
+ "presets": [
+  {
+   "id": "lighting.preview",
+   "component": "skyfill.illumination",
+   "version": "0.1.0",
+   "controls": {
+    "quality": 0
+   }
+  }
+ ]
+}

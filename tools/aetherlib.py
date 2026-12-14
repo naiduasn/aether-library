@@ -616,6 +616,9 @@ def compose_metal(pkg, insts, world=None, cpu=None):
         return visual[iid]["component"]["symbol"]
 
     surface = by_kind.get("surface", [None])[0]
+    fill = next((i for i in by_kind.get("illumination", []) if visual[i]["component"]["id"] == "skyfill.illumination"), None)
+    if fill and (not surface or visual[surface]["component"]["id"] != "lake.surface"):
+        raise Invalid("skyfill illumination requires lake.surface")
     effects = [i for i in by_kind.get("effect", []) if visual[i]["attach"].get("surface") == surface]
     if any(visual[i]["component"]["id"] == "contact-rings.effect" for i in effects):
         rings = [f"float4({c['position_m'][0]!r}, {c['position_m'][2]!r}, {float(c['time_s'])!r}, 1.)"
@@ -628,8 +631,8 @@ def compose_metal(pkg, insts, world=None, cpu=None):
     parts.append(f"float surface_disturbance(float2 p, float t) {{ return {disturb}; }}\n")
     parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
     emitters = by_kind.get("emitter", [])  # from an extension; absent in starter-only scenes
-    if emitters:
-        parts.append(compose_emitters(visual, emitters))
+    if emitters or fill:
+        parts.append(compose_emitters(visual, emitters, fill))
 
     def pose_call(motion, time, tracked=True):
         if tracked and motion in tracks:
@@ -656,11 +659,19 @@ def compose_metal(pkg, insts, world=None, cpu=None):
     geometry = by_kind.get("geometry", [])  # from an extension; absent in starter-only scenes
     (light,), (camera,) = by_kind["light"], by_kind["camera"]
     body = [f"    SceneLight L = {sym(light)}_light(i_{light}, t);"]
+    if fill:
+        body.append(f"    L = skyfill_light(i_{fill}, L, t);")
     for s in shapes + geometry:
         mot = visual[s]["attach"]["motion"]
         body.append(f"    Pose pose_{s} = {pose_call(mot, 't')};")
     casters = [f"float4(pose_{s}.pos, i_{s}.scale_m)" for s in shapes]
     casters += [f"float4(pose_{g}.pos, {sym(g)}_bound(i_{g}))" for g in geometry]
+    if fill:
+        # An offset, pulsating ellipsoid casts from its own world centre.
+        for j, g in enumerate(geometry, len(shapes)):
+            if visual[g]["component"]["id"] == "ellipsoid.geometry":
+                casters[j] = (f"float4(pose_{g}.pos + hit_world_dir(i_{g}.offset_m, pose_{g}), "
+                              f"skyfill_radius(ellipsoid_radii(i_{g}, t)))")
     if surface:  # only the surface reads casters; a scene without one would leave them unused
         body.append(f"    float4 casters[{max(1, len(casters))}] = {{{', '.join(casters) or 'float4(0, -1.e6, 0, 0)'}}};")
     target = visual[camera]["attach"].get("target")
@@ -673,11 +684,22 @@ def compose_metal(pkg, insts, world=None, cpu=None):
         body.append(f"    CameraRay ray = {sym(camera)}_ray(i_{camera}, uv, t, origin, origin);")
     if surface or shapes or geometry or by_kind.get("atmosphere") or by_kind.get("emitter"):
         body.append("    float depth = 1.e5;")
-    if surface:
+    if emitters or fill:
+        focal = f"i_{camera}.focal" if any(c["name"] == "focal" for c in visual[camera]["component"]["controls"]) else "1."
+        width = repr(float(world["width"])) if world else "960."
+    if fill:
+        subjects = shapes + geometry
+        poses = ", ".join(f"pose_{s}" for s in subjects) or "Pose{}"
+        body.append(f"    Pose poses[{max(1, len(subjects))}] = {{{poses}}};")
+        parts.append(lighting_subjects(visual, subjects, fill, emitters))
+        body.append(f"    float3 col = skyfill_lake(i_{surface}, i_{fill}, ray.o, ray.d, t, L, casters, "
+                    f"{len(casters)}, poses, 1. / ({focal} * {width}), depth);")
+        body.append("    col = skyfill_subjects(ray.o, ray.d, t, L, poses, depth, col);")
+    elif surface:
         body.append(f"    float3 col = {sym(surface)}_shade(i_{surface}, ray.o, ray.d, t, L, casters, {len(casters)}, depth);")
     else:
         body.append("    float3 col = scene_sky(L, ray.d);")
-    for s in shapes:
+    for s in shapes if not fill else ():
         mat = visual[s]["attach"]["material"]
         body.append(f"""    {{
         Pose p = pose_{s};
@@ -689,7 +711,7 @@ def compose_metal(pkg, insts, world=None, cpu=None):
             col = {sym(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
         }}
     }}""")
-    for g in geometry:
+    for g in geometry if not fill else ():
         mat = visual[g]["attach"]["material"]
         body.append(f"""    {{
         Pose p = pose_{g};
@@ -704,8 +726,6 @@ def compose_metal(pkg, insts, world=None, cpu=None):
     if emitters:
         # A connected project gets the render width from the Director world. Legacy projects keep the 960 px
         # preview assumption, so at other widths an unresolved fly spans a few pixels rather than shimmering.
-        focal = f"i_{camera}.focal" if any(c["name"] == "focal" for c in visual[camera]["component"]["controls"]) else "1."
-        width = repr(float(world["width"])) if world else "960."  # legacy projects keep the 960 px preview
         body.append(f"    col += scene_emitter_glow(ray.o, ray.d, t, 1. / ({focal} * {width}), depth);")
     body.append("    return col;")
     parts.append("\nstruct SceneData {\n    uint unused;\n};\n")
@@ -1187,11 +1207,81 @@ def sample_pose(project, pkg, world, instance, anchor="origin", offset=(0, 0, 0)
     return _Cpu(pkg, insts, world).anchor({"instance": instance, "anchor": anchor, "offset": list(offset)}, t)
 
 
-def compose_emitters(visual, emitters):
+def lighting_subjects(visual, subjects, fill, emitters):
+    """One authored hit path for primary and mirror rays. Shadow rays only intersect."""
+    def symbol(i):
+        return visual[i]["component"]["symbol"]
+
+    hits, blockers = [], []
+    for index, item in enumerate(subjects):
+        mat = visual[item]["attach"]["material"]
+        material = visual[mat]["component"]["id"]
+        head = f"""    {{
+        Pose p = poses[{index}];
+        float3 ld = scene_local(d, p);
+        float3 lo = scene_local(o - p.pos, p);"""
+        if visual[item]["component"]["kind"] == "shape":
+            head += f"""
+        float sc = i_{item}.scale_m;
+        PaperSample s = {symbol(item)}_shape(i_{item}, lo / sc, ld, t);
+        float u = s.t * sc;
+        if (s.t < 1.e6 && u > 0. && u < depth) {{"""
+            if material != "paper.material":
+                raise Invalid("skyfill needs paper.material on folded shapes")
+            shade = f"""float3 n = p.right*s.n.x + p.up*s.n.y + p.fwd*s.n.z;
+            float3 base = {symbol(mat)}_shade(i_{mat}, s, ld, scene_local(L.sun, p), L.day, t);
+            col = skyfill_paper(i_{fill}, L, n, base);"""
+            albedo = f"i_{mat}.tint * s.tone * mix(1., .13 + .55*s.open*s.open, s.cavity)"
+            point, normal = "o + u*d", "n"
+        else:
+            head += f"""
+        SurfaceHit h = {symbol(item)}_hit(i_{item}, lo, ld, t);
+        float u = h.t;
+        if (u > 0. && u < depth && u < 1.e6) {{"""
+            shade = f"""SurfaceHit w = hit_to_world(h, p);
+            col = {symbol(mat)}_shade(i_{mat}, w, d, L, t);"""
+            point, normal = "w.p", "w.n"
+            if material == "botany.shading":
+                albedo = f"skyfill_botany(i_{mat}, w)"
+            elif material == "glow.shading":
+                albedo = f"i_{mat}.shell"
+            elif material == "matte.shading":
+                albedo = f"i_{mat}.albedo"
+            else:
+                raise Invalid(f"skyfill has no diffuse response for {material}")
+        if emitters and visual[fill]["controls"]["quality"] and visual[fill]["controls"]["local_gain"] > 0:
+            shade += f"""
+            col += clamp({albedo}, 0., 1.) * skyfill_local({point}, {normal}, t, poses) / PI;"""
+        hits.append(head + f"""
+            depth = u;
+            {shade}
+        }}
+    }}""")
+        blockers.append(head + " return true; }\n    }")
+    prelude = ""
+    if any(v["component"]["id"] == "botany.shading" for v in visual.values()) and emitters:
+        prelude = """float3 skyfill_botany(constant BotanyFinishControls& c, SurfaceHit w) {
+    botany::Palette a = {c.sheet, c.rib, c.core, c.roughness, c.transmission};
+    return botany::appearance(a, int(w.part), w.uv.x, w.uv.y, c.footprint).albedo;
+}
+"""
+    return prelude + """bool skyfill_blocked(float3 o, float3 d, float t, thread const Pose* poses, float depth) {
+""" + "\n".join(blockers) + """
+    return false;
+}
+float3 skyfill_subjects(float3 o, float3 d, float t, SceneLight L, thread const Pose* poses,
+                        thread float& depth, float3 col) {
+""" + "\n".join(hits) + """
+    return col;
+}
+"""
+
+
+def compose_emitters(visual, emitters, fill=None):
     """Hooks for the emitter kind: glow along a camera ray and illuminance on a surface point, summed over
     every emitter instance. Each member reads its position from the attached group-motion at absolute time t;
     its answer distance is the fixed distance between its home and the hero's (member 0) home."""
-    glow, light = [], []
+    glow, light, reflected = [], [], []
     for e in emitters:
         es, m = visual[e]["component"]["symbol"], visual[e]["attach"]["motion"]
         ms = visual[m]["component"]["symbol"]
@@ -1201,7 +1291,38 @@ def compose_emitters(visual, emitters):
                     f"            auto s = {es}_pulse_directed(i_{e}, i, t, length(home - {ms}_home(i_{m}, 0)), home);\n"
                     f"            {acc};\n        }}\n")
         glow.append(loop(f"i_{e}.count", f"g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad, depth)"))
-        light.append(loop(f"min(i_{e}.light_count, i_{e}.count)", f"e += {es}_illuminance(i_{e}, p, n, pos, s.intensity)"))
+        acc = f"e += {es}_illuminance(i_{e}, p, n, pos, s.intensity)"
+        if fill:
+            reflected.append(loop(f"i_{e}.count", f"""if (s.intensity > 0. && pos.y > surface_height(pos.xz, t))
+                g += {es}_glow(i_{e}, o, d, pos, s.intensity, pixel_rad, depth)"""))
+            acc = f"""float3 incident = {es}_illuminance(i_{e}, p, n, pos, s.intensity);
+            if (any(incident > 0.)) {{
+                float3 to_light = pos - p;
+                float dist = length(to_light);
+                if (dist > .0002) {{
+                    float3 d = to_light / dist;
+                    if (pos.y > surface_height(pos.xz, t) &&
+                        !skyfill_blocked(p + .0001*d, d, t, poses, dist - .0001))
+                        e += incident;
+                }}
+            }}"""
+        light.append(loop(f"min(i_{e}.light_count, i_{e}.count)", acc))
+    if fill:
+        local = "".join(light) if visual[fill]["controls"]["quality"] and visual[fill]["controls"]["local_gain"] else ""
+        return f"""
+float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {{
+    float3 g = 0.;
+{"".join(glow)}    return g;
+}}
+float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {{
+    float3 g = 0.;
+{"".join(reflected)}    return g;
+}}
+float3 skyfill_local(float3 p, float3 n, float t, thread const Pose* poses) {{
+    float3 e = 0.;
+{local}    return min(e * i_{fill}.local_gain, i_{fill}.limit);
+}}
+"""
     return ("\n// Emitters: visible glow on camera rays, illuminance for surfaces\n"
             "float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {\n"
             "    float3 g = 0.;\n" + "".join(glow) + "    return g;\n}\n"
