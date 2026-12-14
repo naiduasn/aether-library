@@ -3,7 +3,7 @@
  "id": "firefly.emitter",
  "version": "0.1.0",
  "kind": "emitter",
- "summary": "Group of point lights with a parameterized flash. Fly 0 is the hero; the rest answer it on a cue in a wave, lock in phase gradually and release later without a jump. Visible glow and surface illumination are separate.",
+ "summary": "Group of point lights with a parameterized flash. Fly 0 is the hero; the rest answer it on a cue in a wave, lock in phase gradually and release later without a jump. Visible glow and surface illumination are separate. An optional directed pulse sends one flash across the group at an absolute time.",
  "symbol": "firefly",
  "sources": [
   "firefly.metal"
@@ -258,6 +258,68 @@
    "max": 8,
    "unit": "1",
    "description": "Flies, hero first, that light surfaces. Bounds lighting cost. At most count."
+  },
+  {
+   "name": "pulse_s",
+   "type": "float",
+   "default": 0.0,
+   "min": -600,
+   "max": 600,
+   "unit": "s",
+   "description": "Absolute film time the directed pulse leaves pulse_origin. Accepts a cue."
+  },
+  {
+   "name": "pulse_origin",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -1000,
+   "max": 1000,
+   "unit": "m",
+   "description": "Where the directed pulse starts."
+  },
+  {
+   "name": "pulse_dir",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -1,
+   "max": 1,
+   "unit": "1",
+   "description": "Direction of a plane pulse front. Zero sends the pulse outward in every direction."
+  },
+  {
+   "name": "pulse_mps",
+   "type": "float",
+   "default": 3.0,
+   "min": 0.01,
+   "max": 100,
+   "unit": "m/s",
+   "description": "Speed of the directed pulse front, measured between homes."
+  },
+  {
+   "name": "pulse_width_s",
+   "type": "float",
+   "default": 0.6,
+   "min": 0.05,
+   "max": 5,
+   "unit": "s",
+   "description": "Length of the single flash each fly gives as the front passes."
+  },
+  {
+   "name": "pulse_gain",
+   "type": "float",
+   "default": 0.0,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Peak level of the directed flash. 0 turns the directed pulse off. Lights even idle flies."
   }
  ],
  "test_scene": {
@@ -267,6 +329,10 @@
    "let_go": 15
   },
   "instances": [
+   {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
    {
     "id": "meadow",
     "component": "hover.motion@0.1.0"
@@ -285,6 +351,10 @@
       "cue": "let_go"
      }
     }
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
    }
   ]
  },
@@ -337,6 +407,10 @@
    {
     "version": "0.1.0",
     "change": "First proposal for The Last Firefly and One Wish."
+   },
+   {
+    "version": "0.1.0",
+    "change": "Directed pulse and composer hooks after the L0.5A loader merge; unreleased, so the version is unchanged."
    }
   ]
  },
@@ -346,5 +420,5 @@
    "fmix32: MurmurHash3, public domain, Austin Appleby. No notice required; credited in the source header."
   ]
  },
- "digest": "sha256:ebbe50ce54d1e97914dd4964c3ec75df95d168af155e72c8ad4499d3f375b8c2"
+ "digest": "sha256:d9cfe9554547b027297d427fe6f1a2018a2347d52c2666c6a37e3ff67cc226a3"
 }

@@ -218,6 +218,59 @@ static void glow_vs_light() {
     CHECK(std::fabs(g40 / g80 - 4.f) < .01f);
 }
 
+// Peak time of the directed flash for a fly at home, scanned in 1 ms steps from t0.
+static float peak_at(const FireflyControls& c, int i, float3 home, float t0) {
+    float best = -1.f, at = 0.f;
+    for (int k = 0; k < 20000; k++) {
+        float t = t0 + k * .001f, l = firefly_directed_level(c, i, t, home);
+        if (l > best) {
+            best = l;
+            at = t;
+        }
+    }
+    return at;
+}
+
+// Directed pulse: off by default and then bit-identical to firefly_pulse; on, one flash per fly that
+// arrives along the front at pulse_mps, lights a dark idle fly, never changes phase or lock, and works
+// at large absolute times without wrapping.
+static void directed() {
+    HoverControls h = hover_meadow();
+    for (FireflyControls c : {firefly_default(), firefly_last_firefly(), firefly_one_wish()})
+        for (int i = 0; i < 64; i++)
+            for (float t = -1.f; t < 40.f; t += .37f)
+                CHECK(same(firefly_pulse_directed(c, i, t, dist(h, i), hover_home(h, i)), firefly_pulse(c, i, t, dist(h, i))));
+    FireflyControls c = firefly_last_firefly();
+    c.pulse_gain = 1.f;
+    c.pulse_s = 500.f;
+    c.pulse_mps = 2.f;
+    c.pulse_width_s = .5f;
+    c.lock_s = 590.f;
+    c.release_s = 595.f;
+    c.pulse_origin = float3(0.f, 0.f, 0.f);
+    c.pulse_dir = float3(1.f, 0.f, 0.f);
+    float3 near = float3(0.f, 1.f, 3.f), far = float3(4.f, 0.f, -3.f);
+    float tn = peak_at(c, 5, near, 499.f), tf = peak_at(c, 5, far, 499.f);
+    CHECK(std::fabs(tn - (500.f + .25f)) < .01f);
+    CHECK(std::fabs(tf - tn - 2.f) < .01f); // 4 m further along the front at 2 m/s
+    c.pulse_dir = float3(0.f, 0.f, 0.f);    // radial: 5 m from the origin
+    CHECK(std::fabs(peak_at(c, 5, far, 499.f) - (500.f + 2.5f + .25f)) < .01f);
+    // A dark idle fly (idle_gain 0, long before lock) flashes once as the front passes, and only then.
+    FireflyState s = firefly_pulse_directed(c, 5, 502.75f, 0.f, far), base = firefly_pulse(c, 5, 502.75f, 0.f);
+    CHECK(base.level == 0.f && s.level > .99f);
+    CHECK(s.cycles == base.cycles && s.lock == base.lock);
+    CHECK(s.intensity <= c.peak_intensity * 1.0001f);
+    CHECK(firefly_pulse_directed(c, 5, 502.49f, 0.f, far).level == 0.f);
+    CHECK(firefly_pulse_directed(c, 5, 503.01f, 0.f, far).level == 0.f);
+    CHECK(firefly_pulse_directed(c, c.count, 502.75f, 0.f, far).level == 0.f);
+    // Seeking backward reproduces the same bits.
+    FireflyState fwd[64];
+    for (int k = 0; k < 64; k++)
+        fwd[k] = firefly_pulse_directed(c, 7, 502.f + k * .03f, 1.f, far);
+    for (int k = 63; k >= 0; k--)
+        CHECK(same(fwd[k], firefly_pulse_directed(c, 7, 502.f + k * .03f, 1.f, far)));
+}
+
 int main() {
     hero();
     count();
@@ -227,6 +280,7 @@ int main() {
     seek();
     motion();
     glow_vs_light();
+    directed();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

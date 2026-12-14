@@ -105,6 +105,33 @@ FireflyState firefly_pulse(constant FireflyControls& c, int i, float t, float di
     return s;
 }
 
+// Directed pulse: one authored flash at absolute film time pulse_s that travels from pulse_origin at
+// pulse_mps, as a plane front along pulse_dir, or outward in every direction when pulse_dir is zero.
+// home is the fly's fixed home, so the arrival time does not drift with wander. It lifts the level
+// even of a dark idle fly and never touches the phase, so the lock is unchanged.
+float firefly_directed_level(constant FireflyControls& c, int i, float t, float3 home) {
+    if (c.pulse_gain <= 0.f || i < 0 || i >= c.count)
+        return 0.f;
+    float3 r = home - c.pulse_origin;
+    float ld = length(c.pulse_dir);
+    float dist = ld > 0.f ? max(dot(r, c.pulse_dir) / ld, 0.f) : length(r);
+    float u = (t - c.pulse_s - dist / max(c.pulse_mps, .01f)) / max(c.pulse_width_s, .01f);
+    if (u <= 0.f || u >= 1.f)
+        return 0.f;
+    float b = sin(3.14159265f * u);
+    return c.pulse_gain * b * b;
+}
+// firefly_pulse with the directed pulse merged in: the brighter of the two sets the level.
+FireflyState firefly_pulse_directed(constant FireflyControls& c, int i, float t, float distance_m, float3 home) {
+    FireflyState s = firefly_pulse(c, i, t, distance_m);
+    float d = firefly_directed_level(c, i, t, home);
+    if (d > s.level) {
+        s.level = d;
+        s.intensity = d * c.peak_intensity * (i == 0 ? c.hero_gain : 1.f);
+    }
+    return s;
+}
+
 // Visible glow seen along a camera ray: a body core plus an optional halo. It adds radiance to the
 // pixel and never lights anything. d is unit length. pixel_rad is the pixel's angular size, so an
 // unresolved fly spreads over one pixel and keeps its energy. depth is the host's nearest hit.

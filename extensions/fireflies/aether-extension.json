@@ -11,7 +11,12 @@
    "version": "0.1.0",
    "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
   },
-  "extensions": []
+  "extensions": [
+   {
+    "id": "aether.interface",
+    "version": "0.1.0"
+   }
+  ]
  },
  "engine_helpers": "none: sources need only metal_stdlib and the generated FireflyControls and HoverControls structs",
  "components": [
@@ -30,11 +35,19 @@
   "emitter": {
    "entries": [
     "pulse",
+    "pulse_directed",
     "glow",
     "illuminance"
    ],
-   "signature": "FireflyState <symbol>_pulse(constant C& c, int i, float t, float distance_m); float3 <symbol>_glow(constant C& c, float3 o, float3 d, float3 pos, float intensity, float pixel_rad, float depth); float3 <symbol>_illuminance(constant C& c, float3 p, float3 n, float3 pos, float intensity)",
-   "description": "Indexed group of point emitters. Glow is visible radiance added along a camera ray; illuminance lights surfaces. Added kind; no existing kind is replaced."
+   "signature": "FireflyState <symbol>_pulse(constant C& c, int i, float t, float distance_m); FireflyState <symbol>_pulse_directed(constant C& c, int i, float t, float distance_m, float3 home); float3 <symbol>_glow(constant C& c, float3 o, float3 d, float3 pos, float intensity, float pixel_rad, float depth); float3 <symbol>_illuminance(constant C& c, float3 p, float3 n, float3 pos, float intensity). The state has an intensity field. t is absolute film time.",
+   "description": "Indexed group of point emitters attached to a group-motion. The composer adds their glow to camera rays after atmospheres, hidden behind the scene depth, and lights hit/0.1 geometry with the first light_count of them. Added kind.",
+   "required_controls": [
+    "count",
+    "light_count"
+   ],
+   "required_attach": [
+    "motion"
+   ]
   },
   "group-motion": {
    "entries": [
@@ -48,7 +61,7 @@
  "acceptance": {
   "structural": "python -m unittest discover -s extensions/fireflies",
   "cpu_and_compile": "extensions/fireflies/check/run.zsh",
-  "integration": "pending: shared loader (L0.5A), wind carry (L0.5B), motion inputs (L0.5F)",
+  "integration": "tools/aetherlib.py check composes both examples through the shared loader; wind carry (L0.5B) and motion inputs (L0.5F) stay host inputs",
   "render": "pending: coordinator's sequential pass after all L0.5 PRs merge",
   "preview_cost": "pending"
  },

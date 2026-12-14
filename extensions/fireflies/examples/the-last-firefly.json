@@ -1,14 +1,15 @@
 {
  "format": "aether.project/0.1",
  "title": "The Last Firefly",
- "summary": "One light flashes alone over a dark meadow. The meadow answers in a wave from it, falls into its rhythm, and lets go at the end.",
+ "summary": "One light flashes alone over a dark meadow, close in front of the camera, and lights the seed head beside it. The meadow answers in a wave from it, falls into its rhythm, and lets go at the end.",
  "duration_s": 48,
  "engine": {
   "aether": "1.0.0",
   "commit": "51162642fb0d347fa88fe9c2f3f57a9d2db9fc66"
  },
  "extensions": [
-  "aether.fireflies@0.1.0"
+  "aether.fireflies@0.1.0",
+  "aether.interface@0.1.0"
  ],
  "cues": {
   "first_light": 3.0,
@@ -16,6 +17,19 @@
   "let_go": 38.0
  },
  "instances": [
+  {
+   "id": "sun",
+   "component": "sunlight.light@0.1.0",
+   "controls": {
+    "elevation_from_rad": -0.3,
+    "elevation_to_rad": -0.25,
+    "ramp_start_s": 0,
+    "ramp_end_s": 48,
+    "day_from": 0.04,
+    "day_to": 0.03,
+    "sun_from": 0.0
+   }
+  },
   {
    "id": "meadow",
    "component": "hover.motion@0.1.0",
@@ -39,19 +53,88 @@
      "cue": "let_go"
     }
    }
+  },
+  {
+   "id": "stalk",
+   "component": "flight.motion@0.1.0",
+   "controls": {
+    "speed_mps": 0.002,
+    "weave_m": 0.0,
+    "bob_m": 0.0,
+    "climb_m": 0.0,
+    "sag_m": 0.0,
+    "sway_rad": 0.0,
+    "bank_rad": 0.0,
+    "start": [
+     0.12,
+     0.0,
+     2.0
+    ],
+    "height_m": 0.42
+   }
+  },
+  {
+   "id": "husk",
+   "component": "matte.shading@0.1.0",
+   "preset": "matte.dry-husk"
+  },
+  {
+   "id": "seed_head",
+   "component": "ellipsoid.geometry@0.1.0",
+   "preset": "ellipsoid.seed-pod",
+   "controls": {
+    "radii_m": [
+     0.025,
+     0.02,
+     0.05
+    ]
+   },
+   "attach": {
+    "material": "husk",
+    "motion": "stalk"
+   }
+  },
+  {
+   "id": "camera",
+   "component": "camera.rig@0.1.0",
+   "controls": {
+    "distance_m": 0.6,
+    "height_m": 0.5,
+    "height_follow": 0.0,
+    "yaw_rad": 0.0,
+    "follow": 0.0,
+    "look_offset": [
+     0.0,
+     0.6,
+     3.0
+    ],
+    "focal": 0.9,
+    "frame_y": 0.0,
+    "roll_follow": 0.0,
+    "sway_rad": 0.004
+   }
   }
  ],
- "host": "Light, camera, ground and grass come from the starter and L0.5C/E. Glow is added to camera rays; light_count flies light the grass through firefly_illuminance.",
+ "host": "Composed by tools/aetherlib.py: the glow is added to camera rays behind the scene depth, and the hero and the next light_count - 1 flies light the seed head through firefly_illuminance. Ground and grass (L0.5C/E) take the same light in their own shading.",
+ "fps": 24,
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
   "components": {
-   "firefly.emitter": "firefly.emitter@0.1.0 sha256:ebbe50ce54d1e97914dd4964c3ec75df95d168af155e72c8ad4499d3f375b8c2",
-   "hover.motion": "hover.motion@0.1.0 sha256:cb538735dd1930b5dbf569081b31fd714f34711e35c223bc192c1784575d1bbf"
+   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
+   "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
+   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:6b5d577c10f8d50abd329d7e1da1b0bc584a071a4d42e16bc8a4c07319214938",
+   "firefly.emitter": "firefly.emitter@0.1.0 sha256:d9cfe9554547b027297d427fe6f1a2018a2347d52c2666c6a37e3ff67cc226a3",
+   "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
+   "hover.motion": "hover.motion@0.1.0 sha256:e107440a215190ed24158a2ee4994f1d9be241b580727cd2985ee7f91b63f162",
+   "matte.shading": "matte.shading@0.1.0 sha256:513cba0d03c8a8a76225ddbfa3c7dbff8e7b81beba7bf0bf02b7fede94043582",
+   "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
   },
   "extensions": {
-   "aether.fireflies": "aether.fireflies@0.1.0 sha256:06d0a88758f68be73cf5164f219f6266d71c9c8b1686469a8446ebf3388182df"
+   "aether.fireflies": "aether.fireflies@0.1.0 sha256:bd744c6fca18d480f3a63dc8154da9ad806f0802486a342e325cd1becbd6e498",
+   "aether.interface": "aether.interface@0.1.0 sha256:c60ffe0fc127e6d26ca8ee8b139bf68f5d4c4bf5db5ca2dc230284cc9a7b7a69"
   }
  }
 }

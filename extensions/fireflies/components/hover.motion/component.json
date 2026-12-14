@@ -95,8 +95,16 @@
   "duration_s": 10,
   "instances": [
    {
+    "id": "sun",
+    "component": "sunlight.light@0.1.0"
+   },
+   {
     "id": "meadow",
     "component": "hover.motion@0.1.0"
+   },
+   {
+    "id": "camera",
+    "component": "camera.rig@0.1.0"
    }
   ]
  },
@@ -137,5 +145,5 @@
    "fmix32: MurmurHash3, public domain, Austin Appleby."
   ]
  },
- "digest": "sha256:cb538735dd1930b5dbf569081b31fd714f34711e35c223bc192c1784575d1bbf"
+ "digest": "sha256:e107440a215190ed24158a2ee4994f1d9be241b580727cd2985ee7f91b63f162"
 }
