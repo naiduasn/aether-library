@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
@@ -34,9 +35,9 @@ MAX_FILE_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024
 MAX_BUNDLE_BYTES = 1024 * 1024
 
-_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,127}$")
-_VERSION_RE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$")
-_SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+_ID_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,127}")
+_VERSION_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,63}")
+_SHA_RE = re.compile(r"[0-9a-f]{64}")
 _ZIP_DATE = (1980, 1, 1, 0, 0, 0)
 
 
@@ -95,9 +96,9 @@ def _walk_files(root: Path):
 # ---------------------------------------------------------------- validation helpers
 
 def _check_ref(component_id: str, version: str) -> None:
-    if not isinstance(component_id, str) or not _ID_RE.match(component_id):
+    if not isinstance(component_id, str) or not _ID_RE.fullmatch(component_id):
         raise PreservationError(f"invalid component id: {component_id!r}")
-    if not isinstance(version, str) or not _VERSION_RE.match(version) or version in (".", ".."):
+    if not isinstance(version, str) or not _VERSION_RE.fullmatch(version) or version in (".", ".."):
         raise PreservationError(f"invalid version: {version!r}")
 
 
@@ -107,10 +108,10 @@ def safe_member_path(name: str) -> PurePosixPath:
         raise PreservationError(f"unsafe path: {name!r}")
     if re.match(r"^[A-Za-z]:", name):
         raise PreservationError(f"unsafe path: {name!r}")
-    p = PurePosixPath(name)
-    if any(part in ("", ".", "..") for part in p.parts):
+    # Check raw segments: PurePosixPath silently drops "" and "." segments.
+    if any(part in ("", ".", "..") for part in name.split("/")):
         raise PreservationError(f"unsafe path: {name!r}")
-    return p
+    return PurePosixPath(name)
 
 
 def _component_dir(cache: Path, component_id: str, version: str) -> Path:
@@ -118,8 +119,15 @@ def _component_dir(cache: Path, component_id: str, version: str) -> Path:
     return Path(cache) / component_id / version
 
 
+def _reject_constant(c):
+    raise ValueError(f"non-finite number {c}")
+
+
 def _load_json(path: Path) -> dict:
-    return json.loads(Path(path).read_text("utf-8"))
+    try:
+        return json.loads(Path(path).read_text("utf-8"), parse_constant=_reject_constant)
+    except (UnicodeDecodeError, ValueError) as e:
+        raise PreservationError(f"invalid JSON in {Path(path).name}: {e}") from None
 
 
 def _write_json(path: Path, data) -> None:
@@ -219,17 +227,19 @@ def _read_untrusted_zip(archive: Path, dest: Path) -> dict:
     """Validate every entry, then extract regular files under dest. Returns archive.json."""
     with zipfile.ZipFile(archive) as z:
         infos = z.infolist()
+        infos_dir = {i.filename.rstrip("/").casefold(): i.is_dir() for i in infos}
         if len(infos) > MAX_ENTRIES:
             raise PreservationError("too many entries")
-        seen, total = set(), 0
+        seen, names, total = set(), set(), 0
         for i in infos:
             p = safe_member_path(i.filename.rstrip("/") if i.is_dir() else i.filename)
             key = p.as_posix().casefold()
             if key in seen:
                 raise PreservationError(f"duplicate entry: {i.filename!r}")
             seen.add(key)
+            names.add(key)
             mode = i.external_attr >> 16
-            if mode and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
+            if stat.S_IFMT(mode) and not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)):
                 raise PreservationError(f"not a regular file: {i.filename!r}")
             if i.flag_bits & 0x1:
                 raise PreservationError(f"encrypted entry: {i.filename!r}")
@@ -238,6 +248,11 @@ def _read_untrusted_zip(archive: Path, dest: Path) -> dict:
             total += i.file_size
             if total > MAX_TOTAL_BYTES:
                 raise PreservationError("archive too large")
+        for key in names:  # a file may not also be a directory prefix of another entry
+            parts = key.split("/")
+            if any("/".join(parts[:n]) in names and not infos_dir.get("/".join(parts[:n]))
+                   for n in range(1, len(parts))):
+                raise PreservationError(f"file/directory collision at {key!r}")
         if "archive.json" not in {i.filename for i in infos}:
             raise PreservationError("archive.json missing")
         for i in infos:
@@ -254,7 +269,7 @@ def _read_untrusted_zip(archive: Path, dest: Path) -> dict:
                         raise PreservationError(f"entry exceeds declared size: {i.filename!r}")
                     dst.write(chunk)
     manifest = _load_json(dest / "archive.json")
-    if manifest.get("schema") != ARCHIVE_SCHEMA or not isinstance(manifest.get("files"), dict):
+    if not isinstance(manifest, dict) or manifest.get("schema") != ARCHIVE_SCHEMA or not isinstance(manifest.get("files"), dict):
         raise PreservationError("unsupported archive.json")
     return manifest
 
@@ -288,6 +303,8 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
             elif not isinstance(sha, str) or sha256_file(p) != sha:
                 tampered.append(f"{name}: content does not match archive.json")
         unlisted = sorted(on_disk - set(manifest["files"]))
+        # An unlisted entry could inject project files: treat it as tampering, restore nothing.
+        tampered += [f"{n}: not listed in archive.json" for n in unlisted]
 
         lock_path = stage / "project" / "lock.json"
         if not lock_path.is_file():
@@ -295,7 +312,7 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         lock = _load_json(lock_path)
         for dep in lock.get("dependencies", []):
             _check_ref(dep.get("id"), dep.get("version"))
-            if not _SHA_RE.match(str(dep.get("content_sha256", ""))):
+            if not _SHA_RE.fullmatch(str(dep.get("content_sha256", ""))):
                 raise PreservationError(f"invalid content_sha256 for {dep.get('id')}")
 
         installed, cache_conflicts, archive_missing, to_install = [], [], [], []
@@ -370,8 +387,8 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
     if len(raw) > MAX_BUNDLE_BYTES:
         raise PreservationError("bundle too large")
     try:
-        bundle = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        bundle = json.loads(raw.decode("utf-8"), parse_constant=_reject_constant)
+    except (UnicodeDecodeError, ValueError) as e:
         raise PreservationError(f"bundle is not JSON: {e}") from None
     if not isinstance(bundle, dict) or bundle.get("format") != EXCHANGE_FORMAT or bundle.get("schema") != EXCHANGE_SCHEMA:
         raise PreservationError("not a supported preset exchange bundle")
@@ -422,7 +439,7 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
         if controls and k not in controls:
             blocking.append(f"unknown control: {k}")
             continue
-        if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        if isinstance(v, bool) or not isinstance(v, (int, float, str)) or (isinstance(v, float) and not math.isfinite(v)):
             blocking.append(f"control {k} must be a number or string")
             continue
         c = controls.get(k, {})
