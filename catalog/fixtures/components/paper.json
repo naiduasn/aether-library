@@ -1,0 +1,15 @@
+{
+  "id": "paper",
+  "name": "Folded paper",
+  "kind": "material",
+  "version": "0.1.0",
+  "summary": "Synthetic fixture. Paper appearance with crease shading.",
+  "tags": ["paper", "crease"],
+  "engine": {"min": "0.1.0", "below": "0.2.0"},
+  "attaches_to": ["folded-shape"],
+  "controls": {"thickness": {"default": 0.1, "unit": "mm", "min": 0.05, "max": 0.5}},
+  "dependencies": [],
+  "digest": "sha256:fixture-paper-not-a-real-digest",
+  "credits": [],
+  "license": null
+}

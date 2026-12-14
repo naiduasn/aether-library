@@ -1,0 +1,20 @@
+{
+  "id": "rain-rings",
+  "name": "Rain rings",
+  "kind": "effect",
+  "version": "0.1.0",
+  "summary": "Synthetic fixture. Expanding rain drop rings that disturb a water surface.",
+  "tags": ["rain", "weather", "ripple", "drops"],
+  "engine": {"min": "0.1.0", "below": "0.2.0"},
+  "attaches_to": ["water-surface"],
+  "controls": {
+    "rate": {"default": 40, "unit": "drops/m²/s", "min": 0, "max": 400},
+    "strength": {"default": 0.3, "unit": "", "min": 0, "max": 1},
+    "fade_out": {"default": 2.0, "unit": "s", "min": 0, "max": 30}
+  },
+  "dependencies": [{"id": "lake-surface", "version": "0.1.0"}],
+  "digest": "sha256:fixture-rain-rings-not-a-real-digest",
+  "credits": [{"role": "author", "name": "Synthetic fixture"}],
+  "license": "fixture-only",
+  "preview": "previews/rain-rings.mp4"
+}

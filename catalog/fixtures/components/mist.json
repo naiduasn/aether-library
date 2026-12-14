@@ -1,0 +1,15 @@
+{
+  "id": "mist",
+  "name": "Low mist",
+  "kind": "atmosphere",
+  "version": "0.1.0",
+  "summary": "Synthetic fixture. Low mist above water after rain.",
+  "tags": ["fog", "weather"],
+  "engine": {"min": "0.1.0", "below": "0.2.0"},
+  "attaches_to": ["scene"],
+  "controls": {"density": {"default": 0.2, "unit": "", "min": 0, "max": 1}},
+  "dependencies": [],
+  "digest": "sha256:fixture-mist-not-a-real-digest",
+  "credits": [{"role": "author", "name": "Synthetic fixture"}],
+  "license": "fixture-only"
+}
