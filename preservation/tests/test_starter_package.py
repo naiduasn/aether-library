@@ -181,6 +181,39 @@ class Starter(unittest.TestCase):
         self.assertFalse(fresh.exists())
         self.assertFalse((self.tmp / "dest").exists())
 
+    def test_install_from_archive_requires_independent_digest(self):
+        archive = self.tmp / "film.zip"
+        ap.pack(self.a, self.cache, archive)
+        with self.assertRaisesRegex(ap.PreservationError, "expected_sha256"):
+            ap.restore(archive, self.tmp / "dest", self.tmp / "empty")
+        self.assertFalse((self.tmp / "empty").exists())
+        self.assertFalse((self.tmp / "dest").exists())
+
+    def test_failed_upgrade_keeps_original_pair(self):
+        from unittest.mock import patch
+        files = [self.a / "project.json", self.a / "lock.json"]
+        before = [p.read_bytes() for p in files]
+        with patch.object(ap, "pin", side_effect=ap.PreservationError("unavailable")):
+            with self.assertRaises(ap.PreservationError):
+                ap.upgrade(self.a, self.cache, *SIMULATED)
+        self.assertEqual(before, [p.read_bytes() for p in files])
+
+    def test_removed_interface_pin_restores_nothing(self):
+        def edit(stage):
+            path = stage / "project/lock.json"
+            data = json.loads(path.read_text())
+            del data["dependencies"][0]["components"]["scene.interface"]
+            path.write_text(json.dumps(data))
+        self.assert_restores_nothing(self.forge(edit), "closure")
+
+    def test_invalid_project_restores_nothing(self):
+        def edit(stage):
+            path = stage / "project/project.json"
+            data = json.loads(path.read_text())
+            data["instances"][0]["component"] = "absent@1.0.0"
+            path.write_text(json.dumps(data))
+        self.assert_restores_nothing(self.forge(edit), "closure")
+
     def test_edited_source_with_consistent_archive_hashes_restores_nothing(self):
         def edit(stage):
             src = stage / "deps/aether.starter/0.1.0/components/lake.surface/lake.metal"

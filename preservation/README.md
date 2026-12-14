@@ -18,7 +18,7 @@ The tests in `test_starter_package.py` use the L0.1 starter in the same checkout
 | `upgrade(project, cache, id, version)` | Moves one project to another installed package version. For an L0.1 project, this is a project edit: instance versions and the `library` pin in `project.json` are rewritten through L0.1's `lock`. Other projects keep their pins. |
 | `verify(project, cache)` | Reports `resolved`, `missing`, `altered`, `invalid` and `external` before rendering. `altered` covers changes to content, package digest or component digest. `invalid` lists L0.1 composition errors in `project.json`. It never falls back to another installed version. |
 | `pack(project, cache, out)` | Writes a deterministic zip containing `project/`, `deps/<id>/<version>/` and `archive.json` with per-file SHA-256 hashes. It refuses to pack anything that does not verify. |
-| `restore(archive, dest, cache, expected_sha256)` | Validates every entry of the untrusted archive and checks files against `archive.json` and dependencies against `lock.json`. It then runs L0.1's package check on each archived package and compares its package and component digests with the pin. Only missing versions are installed into the cache; versions already cached are reused. A tampered archive, including one with consistent hashes but an invalid or re-sealed package, restores nothing. A conflicting cached version is reported as altered and is not overwritten. |
+| `restore(archive, dest, cache, expected_sha256)` | Validates every entry of the untrusted archive and checks files against `archive.json` and dependencies against `lock.json`. It then runs L0.1's package check on each archived package and compares its package and component digests with the pin. Only missing versions are installed into the cache; versions already cached are reused. Internal hashes check consistency only. Installing a missing L0.1 package requires an independently trusted archive SHA-256. A digest obtained from the archive itself cannot authenticate its source. A conflicting cached version is reported as altered and is not overwritten. |
 | `export_preset` / `preview_import` / `import_preset` | Exchange of a data-only preset as one JSON bundle. The bundle requires the package pin and the one component the preset sets. The preview shows provenance, permissions, required components and capabilities, values and blocking issues, and writes nothing. Values for an L0.1 control are checked by L0.1's own `check_value` (types, `float3`, enums, ranges). Import requires `accept=True` and no blocking issues. |
 
 The archive checks reject absolute paths, `..`, backslashes, drive letters, NUL bytes, symlinks and special files. They also reject duplicate and case-only duplicate names, encrypted entries, and archives over the entry or size limits. Before L0.1's checker opens a package, every component folder and source path must stay inside it.
@@ -46,9 +46,9 @@ Packages are validated by L0.1's `tools/aetherlib.py`. `trusted_lib()` loads it 
 ### Studio (S0.4)
 
 - Run `verify()` when a project opens. Show `missing`, `altered`, `invalid` and `external` before any preview, and block rendering while `ok` is false.
-- Use `restore()` for "Open archive…". Ask for the expected archive SHA-256 if the user has recorded one.
+- Use `restore()` for "Open archive…". Keep the expected SHA-256 separately at export and supply it before installing archived packages.
 - Display the dict returned by `preview_import()` as the import sheet. Show `notes`, because provenance is self-declared and unsigned. Call `import_preset(accept=True)` only after the creator confirms.
-- Treat an upgrade as a project edit and call it explicitly. Importing a preset never changes an existing pin.
+- Treat an upgrade as a project edit and call it explicitly. Importing a preset never changes an existing pin. When its package is already pinned, the preset component must also be in the project closure.
 
 ### Not included
 

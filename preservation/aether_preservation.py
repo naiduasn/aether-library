@@ -281,7 +281,10 @@ def safe_member_path(name: str) -> PurePosixPath:
 
 def _component_dir(cache: Path, component_id: str, version: str) -> Path:
     _check_ref(component_id, version)
-    return Path(cache) / component_id / version
+    path = Path(cache) / component_id / version
+    if path.parent.is_symlink() or path.is_symlink():
+        raise PreservationError(f"unexpected cache symlink for {component_id}@{version}")
+    return path
 
 
 def _reject_constant(c):
@@ -310,6 +313,8 @@ def pin(project: Path, cache: Path, refs: list[tuple[str, str]], external: list[
     """
     deps, dirs = [], {}
     for cid, ver in refs:
+        if cid in dirs:
+            raise PreservationError(f"duplicate dependency: {cid}")
         d = _component_dir(cache, cid, ver)
         if not d.is_dir():
             raise PreservationError(f"not installed: {cid}@{ver}")
@@ -351,7 +356,20 @@ def upgrade(project: Path, cache: Path, component_id: str, new_version: str) -> 
             proj["library"] = lib.compose(proj, lib.Package(d), pinned=False)["lock"]
         except Exception as e:
             raise PreservationError(f"project cannot move to {component_id}@{new_version}: {e}") from None
-        (Path(project) / "project.json").write_text(json.dumps(proj, indent=1, ensure_ascii=False) + "\n", "utf-8")
+        # Validate the complete new pair before touching either existing file.
+        with tempfile.TemporaryDirectory(dir=Path(project).parent) as tmp:
+            pending = Path(tmp)
+            _write_json(pending / "project.json", proj)
+            result = pin(pending, cache, refs, lock.get("external"))
+            dest = Path(project) / "project.json"
+            before = dest.read_bytes()
+            (pending / "project.json").replace(dest)
+            try:
+                (pending / "lock.json").replace(Path(project) / "lock.json")
+            except OSError:
+                dest.write_bytes(before)
+                raise
+            return result
     return pin(project, cache, refs, lock.get("external"))
 
 
@@ -372,7 +390,9 @@ def verify(project: Path, cache: Path) -> dict:
             report["missing"].append(ref)
             continue
         try:
-            same = tree_sha256(d) == dep["content_sha256"] and not _descriptor_problems(read_descriptor(d), dep)
+            desc = read_descriptor(d)
+            same = (tree_sha256(d) == dep["content_sha256"] and not _descriptor_problems(desc, dep)
+                    and dep.get("components") == _closure(desc, project))
         except PreservationError:
             same = False
         if not same:
@@ -513,8 +533,16 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         if not lock_path.is_file():
             raise PreservationError("project/lock.json missing from archive")
         lock = _load_json(lock_path)
+        if not isinstance(lock, dict) or not isinstance(lock.get("dependencies"), list):
+            raise PreservationError("invalid archive dependency lock")
+        seen_ids = set()
         for dep in lock.get("dependencies", []):
+            if not isinstance(dep, dict):
+                raise PreservationError("invalid dependency entry")
             _check_ref(dep.get("id"), dep.get("version"))
+            if dep["id"] in seen_ids:
+                raise PreservationError(f"duplicate dependency: {dep['id']}")
+            seen_ids.add(dep["id"])
             if not _SHA_RE.fullmatch(str(dep.get("content_sha256", ""))):
                 raise PreservationError(f"invalid content_sha256 for {dep.get('id')}")
 
@@ -535,7 +563,14 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
                 elif tree_sha256(dst) != dep["content_sha256"]:
                     cache_conflicts.append(ref)
 
-        if not tampered:
+        # Check the whole project in staging before writing either destination.
+        if not (tampered or archive_missing or cache_conflicts):
+            staged = verify(stage / "project", stage / "deps")
+            if not staged["ok"]:
+                tampered.extend(staged["invalid"] or ["component closure mismatch"])
+        if not (tampered or archive_missing or cache_conflicts):
+            if expected_sha256 is None and any((src / "aether-package.json").exists() for src, _, _ in to_install):
+                raise PreservationError("installing archived packages requires a trusted expected_sha256")
             for src, dst, ref in to_install:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(src, dst)
@@ -543,7 +578,7 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
             project_dest.mkdir(parents=True, exist_ok=True)
             shutil.copytree(stage / "project", project_dest, dirs_exist_ok=True)
 
-    if tampered:
+    if tampered or archive_missing or cache_conflicts:
         # Restore nothing from a tampered archive; still say what is wrong.
         return {"ok": False, "archive_sha256": digest, "tampered": tampered, "unlisted": unlisted,
                 "installed": installed, "resolved": [], "missing": archive_missing, "altered": cache_conflicts,
@@ -567,6 +602,8 @@ def export_preset(project: Path, preset_name: str, author: str, permissions: dic
     _check_ref(preset_name, "1")
     preset = _load_json(Path(project) / "presets" / f"{preset_name}.json")
     lock = _load_json(Path(project) / "lock.json")
+    if not isinstance(preset, dict) or not {"component", "component_version", "values"} <= preset.keys():
+        raise PreservationError("invalid preset")
     cid, ver = preset["component"], preset["component_version"]
     dep = next((d for d in lock["dependencies"] if _pins_component(d, cid, ver)), None)
     if dep is None:
@@ -591,8 +628,13 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
     Returns {"provenance", "permissions", "requires", "values", "blocking": [...], "notes": [...]}.
     Import is allowed only when "blocking" is empty.
     """
+    return _inspect_bundle(bundle_path, cache, capabilities)[0]
+
+
+def _inspect_bundle(bundle_path, cache, capabilities):
     blocking, notes = [], ["provenance is self-declared and unsigned"]
-    raw = Path(bundle_path).read_bytes()
+    with Path(bundle_path).open("rb") as src:
+        raw = src.read(MAX_BUNDLE_BYTES + 1)
     if len(raw) > MAX_BUNDLE_BYTES:
         raise PreservationError("bundle too large")
     try:
@@ -651,7 +693,7 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
         blocking.append("preset values must be an object")
         values = {}
     for k, v in values.items():
-        if controls and k not in controls:
+        if k not in controls:
             blocking.append(f"unknown control: {k}")
             continue
         c = controls.get(k, {})
@@ -668,17 +710,16 @@ def preview_import(bundle_path: Path, cache: Path, capabilities: set[str]) -> di
         if isinstance(v, (int, float)) and (v < c.get("min", v) or v > c.get("max", v)):
             blocking.append(f"control {k}={v} outside [{c.get('min')}, {c.get('max')}]")
     return {"provenance": payload["provenance"], "permissions": perms, "requires": req,
-            "values": values, "blocking": blocking, "notes": notes}
+            "values": values, "blocking": blocking, "notes": notes}, bundle
 
 
 def import_preset(bundle_path: Path, project: Path, cache: Path, capabilities: set[str], accept: bool) -> dict:
     """Import a previewed preset into project/presets only on explicit opt-in. Never executes anything."""
-    preview = preview_import(bundle_path, cache, capabilities)
+    preview, bundle = _inspect_bundle(bundle_path, cache, capabilities)
     if not accept:
         raise PreservationError("import requires explicit acceptance after preview")
     if preview["blocking"]:
         raise PreservationError(f"import blocked: {preview['blocking']}")
-    bundle = _load_json(bundle_path)
     preset = bundle["payload"]["preset"]
     name = preset.get("name") or bundle["payload"]["provenance"].get("preset")
     _check_ref(name, "1")
@@ -691,8 +732,12 @@ def import_preset(bundle_path: Path, project: Path, cache: Path, capabilities: s
     same = ("version", "content_sha256", "source_digest")
     if dep["id"] in pinned and any(pinned[dep["id"]].get(k) != dep.get(k) for k in same):
         raise PreservationError(f"project pins {dep['id']}@{pinned[dep['id']]['version']}; upgrade explicitly first")
+    if dep["id"] in pinned and not _pins_component(pinned[dep["id"]], preset["component"], preset["component_version"]):
+        raise PreservationError("preset component is not pinned by this project")
     _write_json(dest, preset)
     if dep["id"] not in pinned:
+        desc = read_descriptor(_component_dir(cache, dep["id"], dep["version"]))
+        dep = {**dep, "components": _closure(desc, project)}
         lock["dependencies"] = sorted(lock["dependencies"] + [dep], key=lambda x: x["id"])
         _write_json(Path(project) / "lock.json", lock)
     return {"imported": str(dest), "provenance": preview["provenance"]}
