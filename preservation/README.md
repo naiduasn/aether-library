@@ -1,4 +1,4 @@
-# Preservation and preset exchange (L0.4)
+# Preservation and preset exchange (L0.4, extensions L0.6)
 
 Offline primitives for [L0.4 · Preserve and exchange](https://github.com/naiduasn/Aether/blob/main/docs/roadmaps/library/README.md#l04--preserve-and-exchange). This uses the Python standard library only. It has no catalog dependency, does not render and never runs archived content.
 
@@ -7,14 +7,15 @@ python3 -m venv .venv
 .venv/bin/python -m unittest discover -s preservation/tests -v
 ```
 
-The tests in `test_starter_package.py` use the L0.1 starter in the same checkout (`aether-package.json`, `components/`, `fixtures/`, `tools/aetherlib.py`). They are skipped when the starter is absent. To test against another checkout of the starter, set `AETHER_LIBRARY_ROOT` to its root.
+The tests in `test_extensions.py` use this checkout's `extensions/` and their `examples/`. The tests in `test_starter_package.py` use the L0.1 starter in the same checkout (`aether-package.json`, `components/`, `fixtures/`, `tools/aetherlib.py`). They are skipped when the starter is absent. To test against another checkout of the starter, set `AETHER_LIBRARY_ROOT` to its root.
 
 ## What it does
 
 | Function | Purpose |
 | --- | --- |
-| `install_package(source, cache)` | Validates an L0.1 package and copies its package files into `cache/<id>/<version>/`. `studies/`, `fixtures/`, `tests/` and `tools/` are never copied. A cached version with different content is not replaced. |
+| `install_package(source, cache)` | Validates an L0.1 package, or an L0.5 extension folder such as `extensions/wind`, and copies its package files into `cache/<id>/<version>/`. `studies/`, `fixtures/`, `tests/` and `tools/` are never copied. For an extension only the manifest, `presets.json` and the listed component folders are copied, the files its extension digest covers. A cached version with different content is not replaced. |
 | `pin(project, cache, refs, external)` | Writes `project/lock.json`. Each pin records the exact `id@version`, a content hash, L0.1's package digest (`source_digest`) and `components`. `components` lists every component that `project.json` uses, plus its transitive dependencies, in L0.1's `id@version sha256:…` form. If `project.json` is an `aether.project/0.1` project, it must compose against the pins. External inputs, such as the VSCO-2-CE samples, are listed instead of bundled. |
+| `compose_project(project, cache)` | Runs `verify()` and refuses unless it is `ok`. Then L0.1's `compose()` rebuilds the Metal scene, sound plan, controls and lock from the pinned cache entries alone. Nothing renders. |
 | `upgrade(project, cache, id, version)` | Moves one project to another installed package version. For an L0.1 project, this is a project edit: instance versions and the `library` pin in `project.json` are rewritten through L0.1's `lock`. Other projects keep their pins. |
 | `verify(project, cache)` | Reports `resolved`, `missing`, `altered`, `invalid` and `external` before rendering. `altered` covers changes to content, package digest or component digest. `invalid` lists L0.1 composition errors in `project.json`. It never falls back to another installed version. |
 | `pack(project, cache, out)` | Writes a deterministic zip containing `project/`, `deps/<id>/<version>/` and `archive.json` with per-file SHA-256 hashes. It refuses to pack anything that does not verify. |
@@ -22,6 +23,16 @@ The tests in `test_starter_package.py` use the L0.1 starter in the same checkout
 | `export_preset` / `preview_import` / `import_preset` | Exchange of a data-only preset as one JSON bundle. The bundle requires the package pin and the one component the preset sets. The preview shows provenance, permissions, required components and capabilities, values and blocking issues, and writes nothing. Values for an L0.1 control are checked by L0.1's own `check_value` (types, `float3`, enums, ranges). Import requires `accept=True` and no blocking issues. |
 
 The archive checks reject absolute paths, `..`, backslashes, drive letters, NUL bytes, symlinks and special files. They also reject duplicate and case-only duplicate names, encrypted entries, and archives over the entry or size limits. Before L0.1's checker opens a package, every component folder and source path must stay inside it.
+
+### Extensions (L0.6)
+
+For a film pinned to Landscapes 0.1.0, restore its trusted archive or install the extension from checkout `08e5d17`. Installing 0.1.1 alongside it keeps both versions available. If a dependency is missing or unreadable, `verify()` still checks each remaining pin and defers the cross-package dependency walk until the cache is complete.
+
+A project that names extensions (`"extensions": ["aether.wind@0.1.0", …]`, with `library.extensions` in its L0.1 lock) pins each one in `lock.json` next to the starter. Each extension is an ordinary dependency entry: `id`, `version`, `content_sha256`, `source_digest` (L0.1's `extension_digest`) and `components`. Old starter-only locks are unchanged. Component closures follow dependencies from an extension into the starter, so `scene.interface` is pinned under `aether.starter` when an extension component needs it.
+
+L0.1's loader receives every pinned extension by its cached folder, required extensions first. It never looks up an extension in the library checkout or at another version. An extension that requires one the lock does not pin is refused (`requires extension …, which lock.json does not pin`). So is a project that names an extension the lock does not pin. Pinned extensions are checked together with their package by L0.1's `check_package`. This covers component digests, kinds, presets and the required package digest. Restoring archived extensions also requires a trusted `expected_sha256`, as for packages. Several versions of an extension can share a cache. A restored project always uses the version it pinned.
+
+**Limits.** Use `upgrade()` only for the starter in a project without extensions. For a project with extensions, re-lock the project with L0.1's tools and pin it again. Projects with a top-level `connected` key require a Director world from Aether. Preservation rejects these before composition because older composers silently ignore the timeline. `verify()` reports them as `invalid` and they cannot be pinned or packed here. External inputs, such as the sample bank, remain listed in `external` and are never bundled.
 
 ### Trusted tool path
 
@@ -53,6 +64,8 @@ Packages are validated by L0.1's `tools/aetherlib.py`. `trusted_lib()` loads it 
 ### Not included
 
 Signing and identity verification, publishing, a public marketplace, third-party code and searches against the catalog. Without signing, anyone who controls an archive can build a different, validly sealed package and a matching lock. Record the archive SHA-256 and pass it to `restore()`.
+
+**Extensions** (`tests/test_extensions.py`). These tests use `extensions/motion/examples/released-in-the-gust.json` (motion requires wind) and `extensions/fireflies/examples/the-last-firefly.json` (fireflies requires interface). Each project is pinned, packed and restored into an empty cache. The restore installs exactly its pins, and a second restore reuses them. The restored Metal scene, sound plan, controls and lock match those composed from the checkout. Further tests cover unpinned extensions and unpinned required extensions. A SIMULATED newer wind version in the cache is not substituted. Other tests cover altered cached extensions, resealed archives whose hashes agree but whose component digests do not, and the trusted-hash requirement.
 
 ### Pending evidence
 
