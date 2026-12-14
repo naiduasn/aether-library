@@ -181,6 +181,15 @@ class Connected(unittest.TestCase):
             report = ap.verify(p, self.cache, inside)
             self.assertFalse(report["ok"])
             self.assertIn("must not be inside", " ".join(report["invalid"]))
+        arch = self.tmp / "f.zip"
+        sha = ap.pack(p, self.cache, arch, director=AETHER)
+        clone = self.tmp / "empty" / "aether"
+        subprocess.run(["git", "clone", "-q", "--no-checkout", AETHER, clone], check=True)
+        subprocess.run(["git", "-C", clone, "checkout", "-q", ENGINE], check=True)
+        with self.assertRaisesRegex(ap.PreservationError, "must not be inside"):
+            ap.restore(arch, self.tmp / "dest", self.tmp / "empty", expected_sha256=sha, director=clone)
+        self.assertFalse((self.tmp / "dest").exists())
+        self.assertEqual([c.name for c in (self.tmp / "empty").iterdir()], ["aether"])
         report = ap.verify(p, self.cache, self.tmp)
         self.assertIn("not an installed Aether checkout", " ".join(report["invalid"]))
 

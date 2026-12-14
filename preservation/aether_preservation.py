@@ -770,6 +770,8 @@ def restore(archive: Path, project_dest: Path, cache: Path, expected_sha256: str
         raise PreservationError(f"archive sha256 {digest} != expected {expected_sha256}")
     if project_dest.exists() and any(project_dest.iterdir()):
         raise PreservationError(f"destination not empty: {project_dest}")
+    if director is not None:
+        _director(director, cache, project_dest)  # refuse before anything is staged or written
 
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp) / "x"
