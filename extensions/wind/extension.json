@@ -1,0 +1,319 @@
+{
+ "format": "aether.wind/0.1",
+ "id": "wind.field",
+ "version": "0.1.0",
+ "kind": "environment",
+ "summary": "Wind velocity in m/s at any world position and absolute time: steady flow, plane gust fronts that travel downwind, seeded turbulence carried with the flow, optional height profile.",
+ "symbol": "wind",
+ "struct": "WindControls",
+ "sources": [
+  "wind.metal"
+ ],
+ "dependencies": [],
+ "engine_helpers": [],
+ "provides": [
+  "wind-field"
+ ],
+ "api": [
+  "float3 wind_velocity(WIND_CONSTANT WindControls& c, float3 p, float t)",
+  "float3 wind_lagged(WIND_CONSTANT WindControls& c, float3 p, float t, float lag_s)",
+  "float wind_gust_arrival(WIND_CONSTANT WindControls& c, int i, float3 p)",
+  "float wind_gust_envelope(WIND_CONSTANT WindControls& c, int i, float3 p, float t)",
+  "float wind_speed_bound(WIND_CONSTANT WindControls& c)"
+ ],
+ "controls": [
+  {
+   "name": "heading_deg",
+   "type": "float",
+   "default": 0.0,
+   "min": -360,
+   "max": 360,
+   "unit": "deg",
+   "description": "Direction the wind blows toward: (cos h, 0, sin h). 0 blows along +X, 90 along +Z."
+  },
+  {
+   "name": "speed_mps",
+   "type": "float",
+   "default": 2.0,
+   "min": 0,
+   "max": 30,
+   "unit": "m/s",
+   "description": "Steady speed at ref_height_m above origin.y."
+  },
+  {
+   "name": "origin",
+   "type": "float3",
+   "default": [
+    0,
+    0,
+    0
+   ],
+   "min": -10000,
+   "max": 10000,
+   "unit": "m",
+   "description": "Reference point. Gust arrival_s is when a front crosses it; origin.y is the ground for the height profile."
+  },
+  {
+   "name": "ref_height_m",
+   "type": "float",
+   "default": 2.0,
+   "min": 0.1,
+   "max": 200,
+   "unit": "m",
+   "description": "Height above origin.y where speed_mps applies."
+  },
+  {
+   "name": "shear_exponent",
+   "type": "float",
+   "default": 0.14,
+   "min": 0,
+   "max": 0.6,
+   "unit": "1",
+   "description": "Power-law height profile (h/ref)^a, h clamped to [0.05, 1000] m and the factor to 2. 0 makes the wind uniform with height."
+  },
+  {
+   "name": "turbulence",
+   "type": "float",
+   "default": 0.25,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Eddy amplitude as a fraction of the local mean speed, steady plus gusts."
+  },
+  {
+   "name": "turbulence_scale_m",
+   "type": "float",
+   "default": 6.0,
+   "min": 0.1,
+   "max": 500,
+   "unit": "m",
+   "description": "Size of the largest eddies. Eddies travel downwind with the steady flow."
+  },
+  {
+   "name": "vertical_ratio",
+   "type": "float",
+   "default": 0.3,
+   "min": 0,
+   "max": 1,
+   "unit": "1",
+   "description": "Vertical eddy amplitude relative to horizontal."
+  },
+  {
+   "name": "seed",
+   "type": "int",
+   "default": 0,
+   "min": 0,
+   "max": 65535,
+   "unit": "1",
+   "description": "Changes the eddy pattern only. Gust timing never depends on it."
+  }
+ ],
+ "gusts": {
+  "max": 4,
+  "struct": "WindGust",
+  "note": "A project or preset gives a list of up to 4 gusts. Missing fields take these defaults. Unused slots are packed with peak_mps 0.",
+  "fields": [
+   {
+    "name": "arrival_s",
+    "type": "float",
+    "default": 0.0,
+    "min": -600,
+    "max": 3600,
+    "unit": "s",
+    "cue": true,
+    "description": "Film time the front crosses origin. Accepts a cue."
+   },
+   {
+    "name": "peak_mps",
+    "type": "float",
+    "default": 0.0,
+    "min": 0,
+    "max": 30,
+    "unit": "m/s",
+    "description": "Added downwind speed at the peak, before the height profile."
+   },
+   {
+    "name": "front_speed_mps",
+    "type": "float",
+    "default": 4.0,
+    "min": 0.1,
+    "max": 50,
+    "unit": "m/s",
+    "description": "Speed the front travels downwind. A point d metres downwind of origin is reached d / front_speed_mps later."
+   },
+   {
+    "name": "rise_s",
+    "type": "float",
+    "default": 0.5,
+    "min": 0.001,
+    "max": 30,
+    "unit": "s",
+    "description": "Front to peak at any point (smoothstep)."
+   },
+   {
+    "name": "decay_s",
+    "type": "float",
+    "default": 1.5,
+    "min": 0.001,
+    "max": 120,
+    "unit": "s",
+    "description": "Exponential fall time after the peak."
+   },
+   {
+    "name": "lateral_offset_m",
+    "type": "float",
+    "default": 0.0,
+    "min": -10000,
+    "max": 10000,
+    "unit": "m",
+    "description": "Across-wind centre of the gust band, measured from origin along (-sin h, 0, cos h)."
+   },
+   {
+    "name": "lateral_width_m",
+    "type": "float",
+    "default": 0.0,
+    "min": 0,
+    "max": 10000,
+    "unit": "m",
+    "description": "Gaussian half-width of the band. 0 makes an unbounded front."
+   }
+  ]
+ },
+ "presets": {
+  "still-night": {
+   "summary": "Near-still air with slow, large eddies. Lights and seed fluff barely drift.",
+   "controls": {
+    "speed_mps": 0.35,
+    "turbulence": 0.5,
+    "turbulence_scale_m": 3.0,
+    "vertical_ratio": 0.5
+   }
+  },
+  "answering-ripple": {
+   "summary": "Calm meadow, then one soft gust band rolls across it, as if the meadow answers a light.",
+   "controls": {
+    "speed_mps": 0.4,
+    "turbulence": 0.3,
+    "turbulence_scale_m": 4.0
+   },
+   "gusts": [
+    {
+     "arrival_s": 4.0,
+     "peak_mps": 2.5,
+     "front_speed_mps": 3.0,
+     "rise_s": 1.2,
+     "decay_s": 2.5,
+     "lateral_width_m": 6.0
+    }
+   ]
+  },
+  "meadow-breeze": {
+   "summary": "Steady afternoon breeze over grass with medium eddies and no scripted gusts.",
+   "controls": {
+    "speed_mps": 2.5,
+    "turbulence": 0.3,
+    "turbulence_scale_m": 6.0
+   }
+  },
+  "dandelion-gust": {
+   "summary": "Light breeze and one strong front that strips a seed head as it passes.",
+   "controls": {
+    "speed_mps": 1.5,
+    "turbulence": 0.25,
+    "turbulence_scale_m": 5.0
+   },
+   "gusts": [
+    {
+     "arrival_s": 3.0,
+     "peak_mps": 5.0,
+     "front_speed_mps": 4.0,
+     "rise_s": 0.6,
+     "decay_s": 1.8
+    }
+   ]
+  },
+  "valley-crossing": {
+   "summary": "Open valley wind with height shear, large updraft eddies and two broad gusts for a long seed flight.",
+   "controls": {
+    "speed_mps": 4.0,
+    "ref_height_m": 10.0,
+    "shear_exponent": 0.2,
+    "turbulence": 0.35,
+    "turbulence_scale_m": 25.0,
+    "vertical_ratio": 0.6
+   },
+   "gusts": [
+    {
+     "arrival_s": 2.0,
+     "peak_mps": 3.0,
+     "front_speed_mps": 7.0,
+     "rise_s": 1.5,
+     "decay_s": 4.0
+    },
+    {
+     "arrival_s": 11.0,
+     "peak_mps": 4.5,
+     "front_speed_mps": 8.0,
+     "rise_s": 2.0,
+     "decay_s": 5.0,
+     "lateral_width_m": 60.0
+    }
+   ]
+  }
+ },
+ "examples": [
+  "examples/the-last-firefly.json",
+  "examples/one-wish.json"
+ ],
+ "test_scene": {
+  "status": "pending",
+  "reason": "No renders during L0.5. The CPU probe stands in until the coordinator's verification pass."
+ },
+ "preview_cost": {
+  "status": "pending",
+  "reason": "No GPU timing during L0.5.",
+  "measure": "Per-sample cost of wind_velocity and wind_lagged on the coordinator's verification Mac. Expected: 4 gust envelopes and, with turbulence, 6 value-noise lookups (48 hashes x3) per wind_velocity; wind_lagged is 16 of those."
+ },
+ "provenance": {
+  "origin": "native",
+  "aether_commit": "5116264",
+  "sources": [
+   {
+    "repo": "skeeto/hash-prospector",
+    "commit": "ddb158c3ca12e00baf0fb25b719bf29f236a3c1d",
+    "file": "README.md",
+    "item": "lowbias32",
+    "use": "adapted: the five-line integer hash, uint32 types in Metal",
+    "license": "Public domain (UNLICENSE at that commit)"
+   }
+  ],
+  "references": [
+   {
+    "repo": "gokayfem/glsl-studies",
+    "commit": "1dd7db63d48a661fd8d94471dfb5574ec6803c52",
+    "file": "coupled/lib/07_a_gust_through_a_dandelion_field.glsl",
+    "use": "concept only: gust arrival time grows linearly with distance downwind, shared by every subject. No code copied.",
+    "license": "MIT, Copyright (c) 2026 Gökay Aydoğan"
+   },
+   {
+    "repo": "gokayfem/shader-skills",
+    "commit": "c6b9cbd0deab5a3ccc1bdc62285e6c07d9669e60",
+    "file": "skills/shader-art-coding/showcases/examples/example-meadow-wind/after.glsl",
+    "use": "concept only: one wind for grass and loose subjects, with different response times per consumer. No code copied.",
+    "license": "MIT, Copyright (c) 2026 gokayfem"
+   }
+  ],
+  "notes": "Written for L0.5B. Frozen-turbulence advection, power-law shear and the exponential-kernel lag are textbook techniques, implemented from scratch.",
+  "history": [
+   {
+    "version": "0.1.0",
+    "change": "First wind field for L0.5."
+   }
+  ]
+ },
+ "license": {
+  "status": "unselected",
+  "notices": []
+ },
+ "digest": "sha256:e8b19433bbe5e5137549e14e4b0e72e8dbc43145c53be7ef9af9a6dd4be3f53b"
+}
