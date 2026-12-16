@@ -119,3 +119,15 @@ float3 landscape_shade(constant LandscapeControls& c, float3 o, float3 d, float 
     }
     return mix(col, L.horizon, 1.0f - exp(-0.002f * depth));
 }
+
+// Part of the nearest opaque thing the ray meets within the 4 km limit, as landscape_shade
+// decides it: crown, else river, else valley floor. -1 for sky. Ids are in component.json.
+int landscape_part(constant LandscapeControls& c, float3 o, float3 d, float t) {
+    float limit = 4000.0f;
+    float dist = landscape_ground_depth(c, o, d, limit);
+    float3 n;
+    float species;
+    if (landscape_grove(c, o, d, dist, n, species)) return 2;
+    if (dist >= limit) return -1;
+    return LandscapeField{c}.bank(o.xz + d.xz * dist) < 0 ? 1 : 0;
+}

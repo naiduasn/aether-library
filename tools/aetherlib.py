@@ -330,6 +330,8 @@ def check_component(pkg, cid):
                 raise Invalid(f"{where}: part {part['name']} tags must be non-empty strings")
             taken |= span
             names.add(part["name"])
+        if "hit_attributes" not in kind and m["kind"] != "shape" and not re.search(rf"\bint\s+{m['symbol']}_part\s*\(", pkg.source(cid)):
+            raise Invalid(f"{where}: a {m['kind']} that names parts needs int {m['symbol']}_part()")
     if m["kind"] == "sound":
         if m["sources"] or m.get("binding", {}).get("engine") != "resonance":
             raise Invalid(f"{where}: sound components are data-only Resonance bindings")

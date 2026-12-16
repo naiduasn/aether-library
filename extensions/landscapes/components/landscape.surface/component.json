@@ -25,6 +25,43 @@
   "forest-placement"
  ],
  "attach": {},
+ "parts": [
+  {
+   "id": 0,
+   "name": "ground.floor",
+   "tags": [
+    "ground",
+    "floor",
+    "valley",
+    "meadow",
+    "bank",
+    "hill",
+    "terrain"
+   ]
+  },
+  {
+   "id": 1,
+   "name": "water.river",
+   "tags": [
+    "river",
+    "water",
+    "channel",
+    "stream"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "tree.crowns",
+   "tags": [
+    "tree",
+    "trees",
+    "crown",
+    "crowns",
+    "forest",
+    "canopy"
+   ]
+  }
+ ],
  "controls": [
   {
    "name": "seed",
@@ -205,5 +242,5 @@
   "status": "unselected",
   "notices": []
  },
- "digest": "sha256:ab12e166b51dcdc9ecc4c1147bd748303a599ca536ef4284bc1822ed1e9f1549"
+ "digest": "sha256:8b14a5d4d833233e4238d2541b6a5ad1594b5fd036e8e6f6e7d85e5d87049263"
 }
