@@ -23,6 +23,7 @@ SHADE_SIGNATURE = "float3 shade(float2 uv, float t, constant SceneData& data)"
 
 # Generated from the archived 37cad71c325f7d25545f9dfd9d64c8cb30966dc5 tree, then regenerated when subjects
 # gained named parts (PaperSample.part). Rendered frames of both starter films stayed bit-identical.
+# cloud-ridge was retaken once more when landscape.surface gained landscape_part(); its rendered frames stayed identical.
 # Each pair covers the complete UTF-8 Metal source and the canonical JSON lock.
 LEGACY_BASELINES = {
     RAIN: (
@@ -42,8 +43,8 @@ LEGACY_BASELINES = {
         "45fa6875db931dab584256950d71fe8ce26aa6f5e7c418124b6189dcf86ee54e",
     ),
     RIDGE: (
-        "c3653a4de398e0097e3ee039877e70e3b918b6bc9b4e8dc6966f5b2e2022d854",
-        "d2fb36a50006f26bb9c30da2cbf98baf6576d090e23475fd148ebd2818ef22ea",
+        "bdf94478ecb34d3cd67502b1dcdaaf4302908eba3b451e3bf08e9343b462a225",
+        "64ac9b5848cb93083b31ea7ebfe01882a5432e8d71e695e8c34db68a76608487",
     ),
     "extensions/motion/examples/released-in-the-gust.json": (
         "341c33e0fcfb28972a2a3b91151e3d38f7649d05baa2c13e8a6586d51b75274b",

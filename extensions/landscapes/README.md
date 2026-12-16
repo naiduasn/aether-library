@@ -29,6 +29,26 @@ camera. Copy either example’s valley and sky instances, or use each independen
   Set `coverage` to zero to bypass it. Horizontal `wind_mps` uses absolute
   film time. This layer can also run with a starter surface or sky alone.
 
+### Named parts
+
+`landscape.surface` names what a ray can hit, so a tool can point at the river
+or a tree rather than "the landscape". The `surface` kind returns only colour and
+depth, so `int landscape_part(constant LandscapeControls& c, float3 o, float3 d, float t)`
+takes the ray `landscape_shade` receives and returns the ID of the nearest opaque
+thing within the 4 km limit, or -1 for sky. It reuses the shade function's ground
+march and cell traversal, so it agrees with the picture. It ignores incoming scene
+depth, so a subject in front does not hide the landscape from it.
+
+| ID | Name | Tags |
+| --- | --- | --- |
+| 0 | `ground.floor` | `ground`, `floor`, `valley`, `meadow`, `bank`, `hill`, `terrain` |
+| 1 | `water.river` | `river`, `water`, `channel`, `stream` |
+| 2 | `tree.crowns` | `tree`, `trees`, `crown`, `crowns`, `forest`, `canopy` |
+
+Every crown shares one part. A crown is identified by its signed cell, and cells
+are unbounded while IDs run 0 to 63, so any per-crown range would reuse IDs across
+distant trees. Later versions only add IDs.
+
 The [presets](presets.json) pair `landscape.meadow-valley` with
 `weather.meadow-valley` and `landscape.cloud-ridge` with `weather.cloud-ridge`.
 They have independent seeds. Examples adjust the terrain and cloud controls
