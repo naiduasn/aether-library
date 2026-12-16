@@ -242,6 +242,21 @@ class Invalids(unittest.TestCase):
             with self.assertRaisesRegex(Invalid, "requires control light_count"):
                 lib.check_package(Path(tmp), [fireflies.REF])
 
+    def test_composer_exposes_each_emitters_part_on_request(self):
+        project = example("the-last-firefly")
+        self.assertNotIn("scene_emitter_part", lib.compose(project, self.pkg)["metal"])
+        on = lib.compose(project, self.pkg, part_hooks=True)
+        self.assertIn("int scene_emitter_part_fireflies(float3 o, float3 d, float t, float pixel_rad, float depth)", on["metal"])
+        self.assertIn("return firefly_part(i_fireflies, o, d, pos, intensity, pixel_rad, depth);", on["metal"])
+        # The hooks only add functions: everything before them, the lock and the sound plan stay the same.
+        off = lib.compose(project, self.pkg)
+        self.assertEqual(on["lock"], off["lock"])
+        self.assertEqual(on["sound"], off["sound"])
+        self.assertEqual(on["metal"].replace(re.search(r"int scene_emitter_part_fireflies.*?\n}\n", on["metal"], re.S)[0], ""), off["metal"])
+        # Starter-only scenes have no emitter to report.
+        for path in sorted((ROOT / "fixtures").glob("*.json")):
+            self.assertNotIn("scene_emitter_part", lib.compose(lib.load_json(path), self.pkg, part_hooks=True)["metal"])
+
     def test_emitter_that_names_parts_needs_firefly_part(self):
         parts = self.pkg.components["firefly.emitter"]["parts"]
         self.assertEqual([p.get("id", p.get("ids")) for p in parts], [0, [1, 63]])

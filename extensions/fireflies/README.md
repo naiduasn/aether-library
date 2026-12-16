@@ -43,11 +43,14 @@ float3 hover_position(constant HoverControls& c, int i, float t, float3 carry_m)
 ```metal
 float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth);  // sum over count
 float3 scene_emitter_light(float3 p, float3 n, float t);                               // first light_count
+int scene_emitter_part_<instance>(float3 o, float3 d, float t, float pixel_rad, float depth);  // only with part_hooks=True; one per emitter, -1 for none
 // in shade(): after a geometry hit is shaded
     col += albedo * scene_emitter_light(w.p, w.n, t) / PI;   // albedo control of the shading, else 0.5
 // after the atmospheres, before return
     col += scene_emitter_glow(ray.o, ray.d, t, 1. / (focal * 960.), depth);
 ```
+
+`compose(project, part_hooks=True)` also emits `scene_emitter_part_<instance>`, for tools such as an object-ID pass. It is off by default, so every project still composes to the same bytes, and `shade()` never calls it, so it changes no pixel. It builds the arrays `firefly_part` needs from the same positions and intensities as the glow loop, and returns the fly index, which is the part id, or -1. Part ids belong to one emitter, so each emitter instance has its own function, and a scene with two emitters has two.
 
 Each member takes `pos = <motion>_position(i, t, 0)` and `distance_m = |home(i) - home(0)|`, fixed for the shot, so the answer delay never drifts. A host that integrates wind (L0.5B) or uses an L0.5F motion calls the same entries itself and passes its own `carry_m` or `pos`.
 
