@@ -1,6 +1,6 @@
 # Sky fill and lake reflections
 
-Private Library 1.2B. The starter stays pinned to `7d07513e…`. Include
+Private Library 1.2B. The starter stays pinned to `53cae806…`. Include
 `aether.lighting@0.1.0` in the project's extensions and add one instance.
 A new project lock is required. Loading the extension by itself leaves the
 generated lighting path unchanged.

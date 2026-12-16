@@ -135,6 +135,26 @@ class Package(unittest.TestCase):
             with self.assertRaisesRegex(lib.Invalid, r"uses base helpers \['fb'\]"):
                 lib.check_package(d)
 
+    def test_subjects_must_name_their_parts(self):
+        tip = {"id": 22, "name": "wing.right.tip", "tags": ["wing", "wings", "right wing", "wingtip", "wingtips", "tip"]}
+        cases = {
+            "must name its parts": lambda parts: [],
+            "unused ids": lambda parts: parts + [{"id": 22, "name": "wing.right.extra"}],
+            "dotted snake_case": lambda parts: [p for p in parts if p["id"] != 22] + [dict(tip, name="Wing Tip")],
+            "within 0-63": lambda parts: parts + [{"id": 64, "name": "beyond"}],
+            "tags must be": lambda parts: [p for p in parts if p["id"] != 22] + [dict(tip, tags=[""])],
+        }
+        for error, change in cases.items():
+            with self.subTest(error=error), Copy() as d:
+                f = d / "components/glider.shape/component.json"
+                m = lib.load_json(f)
+                self.assertIn(tip, m["parts"])
+                m["parts"] = change(m["parts"])
+                m["digest"] = lib.component_digest(d / "components/glider.shape", m)
+                f.write_text(json.dumps(m))
+                with self.assertRaisesRegex(lib.Invalid, error):
+                    lib.check_package(d)
+
     def test_include_is_rejected(self):
         with Copy() as d:
             src = d / "components/boat.shape/boat.metal"

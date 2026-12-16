@@ -38,7 +38,7 @@
   "effect": {"entries": ["disturbance"], "signature": "float <symbol>_disturbance(constant C& c, float2 p, float t)"},
   "atmosphere": {"entries": ["apply"], "signature": "float3 <symbol>_apply(constant C& c, float3 col, float3 o, float3 d, float depth, float t, SceneLight L)"},
   "material": {"entries": ["shade"], "signature": "float3 <symbol>_shade(constant C& c, PaperSample s, float3 d, float3 sun, float day, float t), all in the subject frame"},
-  "shape": {"entries": ["shape"], "required_controls": ["scale_m"], "signature": "PaperSample <symbol>_shape(constant C& c, float3 o, float3 d, float t), in local units"},
+  "shape": {"entries": ["shape"], "required_controls": ["scale_m"], "parts": true, "signature": "PaperSample <symbol>_shape(constant C& c, float3 o, float3 d, float t), in local units"},
   "motion": {"entries": ["motion"], "signature": "Pose <symbol>_motion(constant C& c, float t)", "hooks": "may call surface_height(p, t)"},
   "camera": {"entries": ["ray"], "min": 1, "max": 1, "signature": "CameraRay <symbol>_ray(constant C& c, float2 uv, float t, Pose target, Pose anchor)"},
   "sound": {"entries": [], "description": "Data-only Resonance binding. Times in seconds become sample positions at the project rate."}

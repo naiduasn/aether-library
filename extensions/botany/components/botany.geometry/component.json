@@ -172,7 +172,7 @@
   "status": "unselected",
   "notices": []
  },
- "digest": "sha256:c36fb797c8271647ae26677b0cc4d2bc62402d48a7bc63043e4c72a29c849c80",
+ "digest": "sha256:24f8a890273f029c7c05a61bc0943c7e5e6afa392fc75ae3a5c9e2499f04921b",
  "hit_attributes": [
   "t",
   "p",
@@ -181,5 +181,63 @@
   "uv",
   "part",
   "facing"
+ ],
+ "parts": [
+  {
+   "id": 0,
+   "name": "wing",
+   "tags": [
+    "wing"
+   ]
+  },
+  {
+   "id": 1,
+   "name": "nut",
+   "tags": [
+    "nut"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "blade",
+   "tags": [
+    "blade"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "petiole",
+   "tags": [
+    "petiole"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "stalk",
+   "tags": [
+    "stalk"
+   ]
+  },
+  {
+   "id": 5,
+   "name": "petal",
+   "tags": [
+    "petal"
+   ]
+  },
+  {
+   "id": 6,
+   "name": "pollen",
+   "tags": [
+    "pollen"
+   ]
+  },
+  {
+   "id": 7,
+   "name": "grass_blade",
+   "tags": [
+    "grass blade"
+   ]
+  }
  ]
 }

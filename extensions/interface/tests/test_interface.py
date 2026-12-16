@@ -20,13 +20,14 @@ import aetherlib as lib  # noqa: E402
 
 EXT = ROOT / "extensions" / "interface"
 EXT_ID = "aether.interface"
-STARTER = "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
-# sha256 of the composed Metal and of the whole canonical compose() result, taken at origin/main e914593.
+STARTER = "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219"
+# sha256 of the composed Metal and of the whole canonical compose() result, taken at origin/main e914593 and
+# retaken when subjects gained named parts (PaperSample.part); rendered frames stayed bit-identical.
 ORIGINAL = {
-    "wait-for-me": ("c963ce5aa985feb72f7de703fb01e567add5ac49759826775f46a750dbc7ee87",
-                    "56295c43cf7eac2dff33a7bef8e1e304ac288850e7f9ce551b6c54fd22747efc"),
-    "after-the-rain": ("526e5fc67f434d5fd16a108c11fa7c537f1c524f6a8b6ff89fce082ca4396e5c",
-                       "a21f68850c82fffa3c113e2a615897707177a7bb6c76d4aa98f3cbef3c4316e7"),
+    "wait-for-me": ("fe3e8bcb5194d0bd24339e14b1026b19c549a73bb5002edf6e5dcf05d6e9258c",
+                    "00c08324e9a474de709bd19b59bb8f1e758dc1cba6f6c2104b556e9009d1de9b"),
+    "after-the-rain": ("2ffb5c4db9904487847c39228fb3cd9784241aee9b22ac5fce4e40e499d4b1b4",
+                       "3a2da02be67efcde8b4dca0404b1a36f1c580006f06ee8b6637c5b166d728616"),
 }
 
 

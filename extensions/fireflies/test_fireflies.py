@@ -18,7 +18,7 @@ from fireflies import aetherlib as lib, Invalid  # noqa: E402
 
 HERE = fireflies.HERE
 ROOT = HERE.parents[1]
-STARTER_DIGEST = "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+STARTER_DIGEST = "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219"
 INTERFACE = "aether.interface@0.1.0"
 
 

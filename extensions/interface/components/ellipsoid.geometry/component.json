@@ -160,5 +160,18 @@
   "status": "unselected",
   "notices": []
  },
- "digest": "sha256:5226876b65f34fade771e07fded8af6e34def7a291c6c1a925c036ede1298dd0"
+ "digest": "sha256:ad98c1e1d70f1f08e3750acf8f3ba8f8d391101f56e86fc21edfacf24f6ca1ee",
+ "parts": [
+  {
+   "ids": [
+    0,
+    63
+   ],
+   "name": "rib",
+   "tags": [
+    "rib",
+    "shell"
+   ]
+  }
+ ]
 }

@@ -103,10 +103,10 @@
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
-  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219",
   "components": {
-   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
-   "boat.shape": "boat.shape@0.1.0 sha256:c7672ba353d1d708d57a0c31c5a608f0fc3513068d72f1d332f530fbce2f03ec",
+   "scene.interface": "scene.interface@0.1.0 sha256:00ed592634ca4dc7584ae34f766f8f2efa3464d44a7a54667940f43caab778df",
+   "boat.shape": "boat.shape@0.1.0 sha256:8252d54c1166a712b46f8a32117327692e7024b438b22d7cdf6e35fd0f7732d1",
    "bob.motion": "bob.motion@0.1.0 sha256:3683b7dabf3ecd64ffdf5bba0f38c1fd7a68a73a96d50deeb207c44cfd26c2ef",
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",

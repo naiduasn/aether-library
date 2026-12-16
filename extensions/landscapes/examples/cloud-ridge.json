@@ -60,16 +60,16 @@
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
-  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219",
   "components": {
-   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "scene.interface": "scene.interface@0.1.0 sha256:00ed592634ca4dc7584ae34f766f8f2efa3464d44a7a54667940f43caab778df",
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "landscape.surface": "landscape.surface@0.1.1 sha256:ab12e166b51dcdc9ecc4c1147bd748303a599ca536ef4284bc1822ed1e9f1549",
    "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550",
    "weather.atmosphere": "weather.atmosphere@0.1.0 sha256:3ac61c0a4bee9db638549513901c0fe34256fd5364c5aaff4b999d41aaad5dd0"
   },
   "extensions": {
-   "aether.landscapes": "aether.landscapes@0.1.1 sha256:ce67c04443b725abdc73eeb04d53c7fdaf15f5180bab367fcfc87da366d1e84b"
+   "aether.landscapes": "aether.landscapes@0.1.1 sha256:4ab9e04081efa857382568118ac01f0332d0f9866a9b19a9aa65790a5b989aae"
   }
  }
 }

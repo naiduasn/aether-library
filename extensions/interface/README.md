@@ -1,6 +1,6 @@
 # `aether.interface` 0.1.0 · geometry and shading contract `hit/0.1`
 
-This is an opt-in extension. It adds subjects that are not folded paper (`geometry`) and appearances that can be swapped without changing those subjects (`shading`). The starter package `aether.starter` 0.1.0 does not change, and its digest stays `sha256:7d07513e…1077fd`. *Wait for Me* and *After the Rain* compose to the same bytes whether or not this extension is loaded. A test checks this against hashes taken at `origin/main` `e914593`.
+This is an opt-in extension. It adds subjects that are not folded paper (`geometry`) and appearances that can be swapped without changing those subjects (`shading`). The starter package `aether.starter` 0.1.0 does not change, and its digest stays `sha256:53cae806…e90219`. *Wait for Me* and *After the Rain* compose to the same bytes whether or not this extension is loaded. A test checks this against hashes taken at `origin/main` `e914593` and retaken when subjects gained named parts.
 
 Status: release candidate, unreleased. No render, preview or GPU timing has been done. See [Pending](#pending).
 
@@ -26,7 +26,7 @@ The extension digest (`aetherlib.extension_digest`) covers the manifest, `preset
  "id": "aether.<name>",
  "version": "0.1.0",
  "requires": {
-  "package": {"id": "aether.starter", "version": "0.1.0", "digest": "sha256:7d07…"},
+  "package": {"id": "aether.starter", "version": "0.1.0", "digest": "sha256:53ca…"},
   "extensions": [{"id": "aether.interface", "version": "0.1.0"}]
  },
  "components": ["…"],

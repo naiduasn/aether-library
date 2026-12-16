@@ -13,6 +13,7 @@ PaperSample boat_shape(constant BoatControls& c, float3 o, float3 d, float time)
     float best = 1.e6;
     float3 n = float3(0, 1, 0), bary, ha = 0., hb = 0., hc = 0.;
     int part = -1;
+    float side = 0.;
     float kL = c.keel_ratio * L;
     float3 k0 = float3(0, y0, -kL), k1 = float3(0, y0, kL);
     float3 bow = float3(0, y1, L), stern = float3(0, y1, -L);
@@ -25,6 +26,7 @@ PaperSample boat_shape(constant BoatControls& c, float3 o, float3 d, float time)
         for (int f = 0; f < 5; f++)
             if (scene_fold_tri(o, d, v[f][0], v[f][1], v[f][2], best, n, bary)) {
                 part = f;
+                side = sd;
                 ha = v[f][0];
                 hb = v[f][1];
                 hc = v[f][2];
@@ -44,6 +46,8 @@ PaperSample boat_shape(constant BoatControls& c, float3 o, float3 d, float time)
     s.aft = sat(.5 - .5 * pos.z / L);
     s.span = sat(abs(pos.x) / max(w, .001));
     s.fold = min(edge.x, min(edge.y, edge.z));
+    // Part ids: 1 + piece on the left, 17 + piece on the right; pieces are hull, bow, stern, sail.
+    s.part = (side > 0. ? 17. : 1.) + (part < 2 ? 0 : part - 1);
     bool hull = part < 4;
     // From inside the hull the facing normal points back toward the centre line.
     bool inside = hull && dot(n, pos - float3(0, y1 + .6 * (y1 - y0), 0)) < 0.;
@@ -57,8 +61,12 @@ PaperSample boat_shape(constant BoatControls& c, float3 o, float3 d, float time)
     s.tone = hull ? (part < 2 ? .92 : 1.04) : 1.12;
     if (hull) {
         float rimDist = y1 - pos.y;
-        s.seam = c.markings * scene_line(rimDist, .0045, s.aa);
-        s.foil = c.markings * scene_line(rimDist - c.stripe_m, .009, s.aa);
+        float seam = scene_line(rimDist, .0045, s.aa);
+        float stripe = scene_line(rimDist - c.stripe_m, .009, s.aa);
+        s.seam = c.markings * seam;
+        s.foil = c.markings * stripe;
+        if (c.markings > .5)
+            s.part = seam > .5 ? 33. : stripe > .5 ? 34. : s.part;
     }
     return s;
 }

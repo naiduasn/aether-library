@@ -24,6 +24,7 @@ struct PaperSample {
     float foil;      // printed marking mask
     float seam;      // luminous edge mask
     float aa;        // filter width for printed lines
+    float part;      // stable part id named in the component's manifest
 };
 struct CameraRay {
     float3 o, d;
@@ -44,6 +45,7 @@ PaperSample scene_paper_miss() {
     s.foil = 0.;
     s.seam = 0.;
     s.aa = .0005;
+    s.part = 0.;
     return s;
 }
 float3 scene_local(float3 v, Pose p) { return float3(dot(v, p.right), dot(v, p.up), dot(v, p.fwd)); }

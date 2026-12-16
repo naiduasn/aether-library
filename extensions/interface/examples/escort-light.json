@@ -99,14 +99,14 @@
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
-  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219",
   "components": {
-   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "scene.interface": "scene.interface@0.1.0 sha256:00ed592634ca4dc7584ae34f766f8f2efa3464d44a7a54667940f43caab778df",
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
-   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:5226876b65f34fade771e07fded8af6e34def7a291c6c1a925c036ede1298dd0",
+   "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:ad98c1e1d70f1f08e3750acf8f3ba8f8d391101f56e86fc21edfacf24f6ca1ee",
    "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
-   "glider.shape": "glider.shape@0.1.0 sha256:d99a967e106cf04ed25382c0008b241283de5968e93ce23af3e429d982b2f56a",
+   "glider.shape": "glider.shape@0.1.0 sha256:988c280a2afd5c637c098f466009c313611eebdccb836108dbb4f6730017eae1",
    "glow.shading": "glow.shading@0.1.0 sha256:16ce636d42b670fceecd278af00292e66980d87ca393c866ef4edd1907da77ab",
    "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
    "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
@@ -115,7 +115,7 @@
    "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
   },
   "extensions": {
-   "aether.interface": "aether.interface@0.1.0 sha256:22409b9980c1e761715ae784e6f59ef423d2592047ea51068087bb12e3740165"
+   "aether.interface": "aether.interface@0.1.0 sha256:388a5668685eef842a7305d39370f55947bf51cdabcd7bba164df41b7994f57f"
   }
  }
 }
