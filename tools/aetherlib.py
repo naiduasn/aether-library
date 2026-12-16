@@ -590,7 +590,7 @@ def ordered_components(pkg, used):
     return order
 
 
-def compose_metal(pkg, insts, world=None, cpu=None):
+def compose_metal(pkg, insts, world=None, cpu=None, part_hooks=False):
     """Reference Metal scene for Aether's loader: component sources, control constants, hooks and shade().
 
     world and cpu (a _Cpu over the same instances) are given only for connected projects."""
@@ -655,7 +655,7 @@ def compose_metal(pkg, insts, world=None, cpu=None):
     parts.append(f"float surface_height(float2 p, float t) {{ return {height}; }}\n")
     emitters = by_kind.get("emitter", [])  # from an extension; absent in starter-only scenes
     if emitters or fill:
-        parts.append(compose_emitters(visual, emitters, fill))
+        parts.append(compose_emitters(visual, emitters, fill, part_hooks))
 
     def pose_call(motion, time, tracked=True):
         if tracked and motion in tracks:
@@ -1419,14 +1419,34 @@ float3 skyfill_subjects(float3 o, float3 d, float t, SceneLight L, thread const 
 """
 
 
-def compose_emitters(visual, emitters, fill=None):
+def compose_emitters(visual, emitters, fill=None, part_hooks=False):
     """Hooks for the emitter kind: glow along a camera ray and illuminance on a surface point, summed over
     every emitter instance. Each member reads its position from the attached group-motion at absolute time t;
-    its answer distance is the fixed distance between its home and the hero's (member 0) home."""
-    glow, light, reflected = [], [], []
+    its answer distance is the fixed distance between its home and the hero's (member 0) home. An emitter
+    that names parts also gets int scene_emitter_part_<instance>(o, d, t, pixel_rad, depth) when part_hooks is set;
+    it is off by default so that projects compose to the same bytes as before."""
+    glow, light, reflected, part = [], [], [], []
     for e in emitters:
         es, m = visual[e]["component"]["symbol"], visual[e]["attach"]["motion"]
         ms = visual[m]["component"]["symbol"]
+        if part_hooks and "parts" in visual[e]["component"]:
+            # The emitter's own part index under a camera ray. Part ids belong to one emitter, so there is one
+            # function per instance. It reads the same positions and intensities as the glow loop.
+            part.append(f"""int scene_emitter_part_{e}(float3 o, float3 d, float t, float pixel_rad, float depth) {{
+    float3 pos[64];
+    float intensity[64];
+    for (int i = 0; i < 64; i++) {{
+        pos[i] = float3(0.);
+        intensity[i] = 0.;
+        if (i < i_{e}.count) {{
+            float3 home = {ms}_home(i_{m}, i);
+            pos[i] = {ms}_position(i_{m}, i, t, float3(0.));
+            intensity[i] = {es}_pulse_directed(i_{e}, i, t, length(home - {ms}_home(i_{m}, 0)), home).intensity;
+        }}
+    }}
+    return {es}_part(i_{e}, o, d, pos, intensity, pixel_rad, depth);
+}}
+""")
         def loop(n, acc):
             return (f"        for (int i = 0; i < {n}; i++) {{\n"
                     f"            float3 home = {ms}_home(i_{m}, i), pos = {ms}_position(i_{m}, i, t, float3(0.));\n"
@@ -1459,7 +1479,7 @@ float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float de
     float3 g = 0.;
 {"".join(glow)}    return g;
 }}
-float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth, float eye_distance) {{
+{"".join(part)}float3 skyfill_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth, float eye_distance) {{
     float3 g = 0.;
 {"".join(reflected)}    return g;
 }}
@@ -1472,7 +1492,7 @@ float3 skyfill_local(float3 p, float3 n, float t, thread const Pose* poses) {{
             "float3 scene_emitter_glow(float3 o, float3 d, float t, float pixel_rad, float depth) {\n"
             "    float3 g = 0.;\n" + "".join(glow) + "    return g;\n}\n"
             "float3 scene_emitter_light(float3 p, float3 n, float t) {\n"
-            "    float3 e = 0.;\n" + "".join(light) + "    return e;\n}\n")
+            "    float3 e = 0.;\n" + "".join(light) + "    return e;\n}\n" + "".join(part))
 
 
 def emitter_light(visual, mat):
@@ -1550,9 +1570,11 @@ def project_extensions(project):
     return named
 
 
-def compose(project, pkg=None, pinned=True, world=None):
+def compose(project, pkg=None, pinned=True, world=None, part_hooks=False):
     """Compose a project. A connected project (top-level "connected") needs the Director's world v1 and is
-    never composed as a legacy one; its result adds events, omitted and the consumed world."""
+    never composed as a legacy one; its result adds events, omitted and the consumed world. part_hooks=True also
+    emits the hooks that report which named part a ray sees, for tools such as an object-ID pass; the result
+    and the lock are otherwise the same, and without it the Metal is byte for byte what it was."""
     pkg = pkg or check_package(extensions=[f"{e}@{v}" for e, v in project_extensions(project).items()])
     engine = project.get("engine")
     if engine and not in_range(engine["aether"], pkg.manifest["engine"]["compatible"]):
@@ -1568,7 +1590,7 @@ def compose(project, pkg=None, pinned=True, world=None):
         check_world(project, world)
     insts, omitted = _resolve(project, pkg, world)
     cpu = _Cpu(pkg, insts, world) if connected else None
-    result = {"metal": compose_metal(pkg, insts, world, cpu), "sound": compose_sound(insts, project.get("sample_rate", 48000), project.get("duration_s")),
+    result = {"metal": compose_metal(pkg, insts, world, cpu, part_hooks), "sound": compose_sound(insts, project.get("sample_rate", 48000), project.get("duration_s")),
               "controls": {i: x["controls"] for i, x in insts.items()}, "lock": lock(project, pkg, insts)}
     if connected:
         for entry in result["sound"]:

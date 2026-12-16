@@ -137,14 +137,14 @@
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "hit.interface": "hit.interface@0.1.0 sha256:8a12c07b8a087115937f95a0c1276c87d8ca42386b268cce926164ad9d9fc9f2",
    "ellipsoid.geometry": "ellipsoid.geometry@0.1.0 sha256:ad98c1e1d70f1f08e3750acf8f3ba8f8d391101f56e86fc21edfacf24f6ca1ee",
-   "firefly.emitter": "firefly.emitter@0.1.0 sha256:d9cfe9554547b027297d427fe6f1a2018a2347d52c2666c6a37e3ff67cc226a3",
+   "firefly.emitter": "firefly.emitter@0.1.0 sha256:7227cc02d9d520cfbea9d2b1875f07d5781a51e3dcfb34486f1d294b3a5f65d5",
    "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
    "hover.motion": "hover.motion@0.1.0 sha256:e107440a215190ed24158a2ee4994f1d9be241b580727cd2985ee7f91b63f162",
    "matte.shading": "matte.shading@0.1.0 sha256:513cba0d03c8a8a76225ddbfa3c7dbff8e7b81beba7bf0bf02b7fede94043582",
    "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550"
   },
   "extensions": {
-   "aether.fireflies": "aether.fireflies@0.1.0 sha256:e898d5ae3707797a3b93a05eee4171efc6290a0867c40d3b6217190c4e1f238e",
+   "aether.fireflies": "aether.fireflies@0.1.0 sha256:ad6874f158d234fb993c03c0891189ff7f24c6d6aba787df22f0f74f35f91cb6",
    "aether.interface": "aether.interface@0.1.0 sha256:388a5668685eef842a7305d39370f55947bf51cdabcd7bba164df41b7994f57f"
   }
  }

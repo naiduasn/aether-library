@@ -322,6 +322,26 @@
    "description": "Peak level of the directed flash. 0 turns the directed pulse off. Lights even idle flies."
   }
  ],
+ "parts": [
+  {
+   "id": 0,
+   "name": "fly.hero",
+   "tags": [
+    "hero",
+    "firefly"
+   ]
+  },
+  {
+   "ids": [
+    1,
+    63
+   ],
+   "name": "fly",
+   "tags": [
+    "firefly"
+   ]
+  }
+ ],
  "test_scene": {
   "duration_s": 20,
   "cues": {
@@ -411,6 +431,10 @@
    {
     "version": "0.1.0",
     "change": "Directed pulse and composer hooks after the L0.5A loader merge; unreleased, so the version is unchanged."
+   },
+   {
+    "version": "0.1.0",
+    "change": "Named parts fly.hero (0) and fly (1-63) and firefly_part(); unreleased, so the version is unchanged."
    }
   ]
  },
@@ -420,5 +444,5 @@
    "fmix32: MurmurHash3, public domain, Austin Appleby. No notice required; credited in the source header."
   ]
  },
- "digest": "sha256:d9cfe9554547b027297d427fe6f1a2018a2347d52c2666c6a37e3ff67cc226a3"
+ "digest": "sha256:7227cc02d9d520cfbea9d2b1875f07d5781a51e3dcfb34486f1d294b3a5f65d5"
 }
