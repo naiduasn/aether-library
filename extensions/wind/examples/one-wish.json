@@ -76,15 +76,15 @@
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
-  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219",
   "components": {
-   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "scene.interface": "scene.interface@0.1.0 sha256:00ed592634ca4dc7584ae34f766f8f2efa3464d44a7a54667940f43caab778df",
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "sunlight.light": "sunlight.light@0.1.0 sha256:b68dbc26bc2c27de5bb06cfea62fdd0508c450099a971c46ea3e79761653a550",
    "wind.field": "wind.field@0.1.0 sha256:9a75b594fc00183c948d9db5719a65680685d917f0a589e0b1054aed03017391"
   },
   "extensions": {
-   "aether.wind": "aether.wind@0.1.0 sha256:fe209cb1536a3bfd63b3a0acd8da4040f30fece9e87528df8476fd03934cfbeb"
+   "aether.wind": "aether.wind@0.1.0 sha256:ffbd3501ecc54420bdac425fee77b476bfd4069dd1a74ed7f69e6337a5a9572c"
   }
  }
 }

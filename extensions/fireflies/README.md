@@ -2,7 +2,7 @@
 
 An opt-in extension. One light flashes and a group answers it: each fly falls into the hero's rhythm after a delay, holds the lock, then lets go, and its phase never jumps. Built for *The Last Firefly* (one light answered by a meadow) and *One Wish* (a valley drawn together as a seed passes), and usable for any group of small lights.
 
-It lives outside the starter package and loads through the shared L0.5A loader (`tools/aetherlib.py`), after the `aether.interface` 0.1.0 extension it requires. The `aether.starter` 0.1.0 digest `sha256:7d07513e…77fd`, the starter films, the interface examples and their locks do not change. `check` fails if they do.
+It lives outside the starter package and loads through the shared L0.5A loader (`tools/aetherlib.py`), after the `aether.interface` 0.1.0 extension it requires. The `aether.starter` 0.1.0 digest `sha256:53cae806…0219`, the starter films, the interface examples and their locks do not change. `check` fails if they do.
 
 | File | Purpose |
 | --- | --- |

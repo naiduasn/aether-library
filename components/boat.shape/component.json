@@ -187,5 +187,91 @@
   "status": "unselected",
   "notices": []
  },
- "digest": "sha256:c7672ba353d1d708d57a0c31c5a608f0fc3513068d72f1d332f530fbce2f03ec"
+ "digest": "sha256:8252d54c1166a712b46f8a32117327692e7024b438b22d7cdf6e35fd0f7732d1",
+ "parts": [
+  {
+   "id": 1,
+   "name": "hull.left",
+   "tags": [
+    "hull",
+    "left side"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "bow.left",
+   "tags": [
+    "bow",
+    "end",
+    "left side"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "stern.left",
+   "tags": [
+    "stern",
+    "end",
+    "left side"
+   ]
+  },
+  {
+   "id": 4,
+   "name": "sail.left",
+   "tags": [
+    "sail",
+    "left side"
+   ]
+  },
+  {
+   "id": 17,
+   "name": "hull.right",
+   "tags": [
+    "hull",
+    "right side"
+   ]
+  },
+  {
+   "id": 18,
+   "name": "bow.right",
+   "tags": [
+    "bow",
+    "end",
+    "right side"
+   ]
+  },
+  {
+   "id": 19,
+   "name": "stern.right",
+   "tags": [
+    "stern",
+    "end",
+    "right side"
+   ]
+  },
+  {
+   "id": 20,
+   "name": "sail.right",
+   "tags": [
+    "sail",
+    "right side"
+   ]
+  },
+  {
+   "id": 33,
+   "name": "marking.seam",
+   "tags": [
+    "marking",
+    "rim"
+   ]
+  },
+  {
+   "id": 34,
+   "name": "marking.stripe",
+   "tags": [
+    "marking",
+    "stripe"
+   ]
+  }
+ ]
 }

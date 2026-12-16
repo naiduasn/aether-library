@@ -334,12 +334,12 @@
  "library": {
   "package": "aether.starter",
   "version": "0.1.0",
-  "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd",
+  "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219",
   "components": {
-   "scene.interface": "scene.interface@0.1.0 sha256:1f4b06ddc66e3aef959285531d4c85276c49f5c9bcdf91b133e1e659463c7328",
+   "scene.interface": "scene.interface@0.1.0 sha256:00ed592634ca4dc7584ae34f766f8f2efa3464d44a7a54667940f43caab778df",
    "camera.rig": "camera.rig@0.1.0 sha256:098770b88c9e8a0802397967c2d2dcf3a26634a8ebb0316b19204c932d9ef885",
    "flight.motion": "flight.motion@0.1.0 sha256:4bec342176fbac80c88bb3778f27100071fed8cf5bcc842cc484b45dd6ab2d3c",
-   "glider.shape": "glider.shape@0.1.0 sha256:d99a967e106cf04ed25382c0008b241283de5968e93ce23af3e429d982b2f56a",
+   "glider.shape": "glider.shape@0.1.0 sha256:988c280a2afd5c637c098f466009c313611eebdccb836108dbb4f6730017eae1",
    "lake.surface": "lake.surface@0.1.0 sha256:aa8f38c8e96a5c7b8c4d6b64eaa5ccd03a7f1f8c6dd2fecb9b10018d42eacd93",
    "mist.atmosphere": "mist.atmosphere@0.1.0 sha256:b029c89bcb56e0b79264ab8071361ff9bc99cc04734b6fea0e0b22ebfbc255b0",
    "paper.material": "paper.material@0.1.0 sha256:74736181eb2d86a21a25570cfc64554eacd747aca9bb4b19a3885257b3afb1db",

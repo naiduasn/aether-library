@@ -9,7 +9,7 @@
   "package": {
    "id": "aether.starter",
    "version": "0.1.0",
-   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+   "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219"
   },
   "extensions": [
    {

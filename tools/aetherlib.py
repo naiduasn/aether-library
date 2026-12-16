@@ -33,6 +33,7 @@ BASE_HELPERS = ("PI", "TAU", "sq", "sat", "ss", "rot", "hash", "hash2", "noise",
 TYPES = {"float", "int", "float3", "enum", "ints"}
 SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+PART = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)*$")
 DEFINITION = re.compile(r"^(?!struct\b|constant\b|return\b)[A-Za-z_][\w<>]*\s+([A-Za-z_]\w*)\s*\(", re.M)
 
 
@@ -310,6 +311,25 @@ def check_component(pkg, cid):
             got = m.get(field)
             if not isinstance(got, list) or not set(got) <= set(vocab or ()) or len(set(got)) != len(got):
                 raise Invalid(f"{where}: {field} must list distinct names from {vocab}")
+    # Named parts: a subject names every part id its PaperSample or SurfaceHit can report.
+    if kind.get("parts") and not m.get("parts"):
+        raise Invalid(f"{where}: kind {m['kind']} must name its parts")
+    if "parts" in m:
+        if "hit_attributes" in kind and "part" not in m["hit_attributes"]:
+            raise Invalid(f"{where}: named parts need part in hit_attributes")
+        taken, names = set(), set()
+        for part in m["parts"]:
+            first, last = part["ids"] if "ids" in part else (part.get("id"), part.get("id"))
+            if not all(isinstance(i, int) and not isinstance(i, bool) and 0 <= i <= 63 for i in (first, last)) or first > last:
+                raise Invalid(f"{where}: part {part.get('name')} needs an id or an ids range within 0-63")
+            span = set(range(first, last + 1))
+            if span & taken or not PART.match(part.get("name", "")) or part["name"] in names:
+                raise Invalid(f"{where}: part {part.get('name')} needs a unique dotted snake_case name and unused ids")
+            tags = part.get("tags", [])
+            if not isinstance(tags, list) or not all(isinstance(t, str) and t.strip() for t in tags):
+                raise Invalid(f"{where}: part {part['name']} tags must be non-empty strings")
+            taken |= span
+            names.add(part["name"])
     if m["kind"] == "sound":
         if m["sources"] or m.get("binding", {}).get("engine") != "resonance":
             raise Invalid(f"{where}: sound components are data-only Resonance bindings")

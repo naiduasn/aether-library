@@ -14,39 +14,40 @@ import aetherlib as lib  # noqa: E402
 
 LIGHTING = "aether.lighting@0.1.0"
 ILLUMINATION = "skyfill.illumination@0.1.0"
-STARTER_DIGEST = "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+STARTER_DIGEST = "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219"
 RAIN = "fixtures/after-the-rain.json"
 GLIDER = "fixtures/wait-for-me.json"
 RIDGE = "extensions/landscapes/examples/cloud-ridge.json"
 SIGNAL = "extensions/connected/examples/the-signal.json"
 SHADE_SIGNATURE = "float3 shade(float2 uv, float t, constant SceneData& data)"
 
-# Generated from the archived 37cad71c325f7d25545f9dfd9d64c8cb30966dc5 tree.
+# Generated from the archived 37cad71c325f7d25545f9dfd9d64c8cb30966dc5 tree, then regenerated when subjects
+# gained named parts (PaperSample.part). Rendered frames of both starter films stayed bit-identical.
 # Each pair covers the complete UTF-8 Metal source and the canonical JSON lock.
 LEGACY_BASELINES = {
     RAIN: (
-        "526e5fc67f434d5fd16a108c11fa7c537f1c524f6a8b6ff89fce082ca4396e5c",
-        "15286459e61b5a2222ec15cedebc0591fdee071223cb32b68bd6c8734edf9cf6",
+        "2ffb5c4db9904487847c39228fb3cd9784241aee9b22ac5fce4e40e499d4b1b4",
+        "3cd654aed1362d4777f3a6b5c8f87848ab505b0f95677094b1f2a7fe06395c87",
     ),
     GLIDER: (
-        "c963ce5aa985feb72f7de703fb01e567add5ac49759826775f46a750dbc7ee87",
-        "1f839e4c8cdbc82c96c5f13ed6bc2e3a13f95aa4d4dd913abe34103255560ae5",
+        "fe3e8bcb5194d0bd24339e14b1026b19c549a73bb5002edf6e5dcf05d6e9258c",
+        "24f0df139725cc09c21028ee18550b2a668dd188a1968ab14cd226b7707dd3fa",
     ),
     SIGNAL: (
-        "8553c300a4d1d6012361e4a86579c029a370a940b1f9b12ec3025c8de5f4fcac",
-        "417874d0e483b707c8b0a38f24be21979f5de3a901549a38340f7282bfbc60d5",
+        "b2d54cceff0da2533416e62644cb8b5cec9d9dd173602028108edef1655afd36",
+        "69f00b481e0299c22319524a7a50f9bce0ab54f2c4c26677559fb39b5cc7893f",
     ),
     "extensions/fireflies/examples/one-wish.json": (
-        "583f5bee06f925ed7f82fdf3d06ee8b0c47fb954e2a1c8428380c8f71ad4b71a",
-        "30f63d8448c887e9363baac75034fce3d70dc59a7a3395a1bd6c80bf2cecab00",
+        "9e40c28fac87b84a6647a855fcb68eaa3250649c65a4df576cabb5d4328c4153",
+        "45fa6875db931dab584256950d71fe8ce26aa6f5e7c418124b6189dcf86ee54e",
     ),
     RIDGE: (
-        "a45b0ce846a3419d6129a9b2c618b023e9ec2c49889b59a47cd7a8c52762ab4c",
-        "fb2abca4c240feef756ce1f6484b7b8ac3bc961a5506cfc41fb2e0545f9a0070",
+        "c3653a4de398e0097e3ee039877e70e3b918b6bc9b4e8dc6966f5b2e2022d854",
+        "d2fb36a50006f26bb9c30da2cbf98baf6576d090e23475fd148ebd2818ef22ea",
     ),
     "extensions/motion/examples/released-in-the-gust.json": (
-        "4a8d431043d572729596a3b5329a279473042b4aca2e9e59c2de0126c66e0e1e",
-        "7789d199896efb8aacfb8851fca43d5a3e3c576550fdcdd1f7272826f1bd8bd0",
+        "341c33e0fcfb28972a2a3b91151e3d38f7649d05baa2c13e8a6586d51b75274b",
+        "0f1f7fc773ea34cbf1f9171e669435c5f882fe26e8f74ea4b94042306c2f129d",
     ),
 }
 

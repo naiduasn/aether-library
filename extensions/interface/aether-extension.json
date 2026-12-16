@@ -9,7 +9,7 @@
   "package": {
    "id": "aether.starter",
    "version": "0.1.0",
-   "digest": "sha256:7d07513eee9c91c994bb82c2b2e878af1845dcc082004094d27dce317f1077fd"
+   "digest": "sha256:53cae806799fe594ec1e184d249990da5b60eb1fcb05aa4492084fbe52e90219"
   },
   "extensions": []
  },
@@ -25,6 +25,8 @@
   "geometry": {
    "entries": ["hit", "bound"],
    "required_attach": ["material", "motion"],
+   "parts": true,
+   "parts": true,
    "satisfies": ["shape"],
    "hit_attributes": ["t", "p", "n", "tangent", "uv", "part", "facing", "thickness", "edge"],
    "signature": "SurfaceHit <symbol>_hit(constant C& c, float3 o, float3 d, float t), in the subject frame in metres with a unit d; float <symbol>_bound(constant C& c), bounding radius in metres about the subject origin",

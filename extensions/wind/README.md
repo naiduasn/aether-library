@@ -2,7 +2,7 @@
 
 An opt-in extension that gives a whole scene one wind. Anything can sample it: grass, seeds, lights, cloth, particles, or a Foley planner choosing when a rustle starts. The field returns velocity in m/s at a world position and an absolute film time. It knows nothing of geometry, cameras, materials or audio.
 
-It is outside the starter package. The `aether.starter` 0.1.0 digest `sha256:7d07513e…77fd` and the film locks do not change.
+It is outside the starter package. The `aether.starter` 0.1.0 digest `sha256:53cae806…0219` and the film locks do not change.
 
 | File | Purpose |
 | --- | --- |

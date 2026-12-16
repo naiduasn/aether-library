@@ -58,6 +58,7 @@ PaperSample glider_shape(constant GliderControls& c, float3 o, float3 d, float t
     s.aa = clamp(.00052 * best, .0005, .032);
     s.uv = p + float2(.37 * pos.y, .14 * pos.y);
     s.underside = (n.y < 0. || panel == 6) ? 1. : 0.;
+    s.part = (side > 0. ? 17. : 1.) + panel;
     if (panel < 2) {
         // The deep V under the wings.
         s.cavity = 1.;
@@ -71,12 +72,16 @@ PaperSample glider_shape(constant GliderControls& c, float3 o, float3 d, float t
     if (panel <= 5) {
         float tail = (p.y + .744 + .242 * p.x) * .971;
         float edge = ((1.4 - p.y) * .52867 - p.x) * .884;
-        float foil = max(scene_line(edge - .039, .009, s.aa), scene_line(edge - .064, .0023, s.aa));
-        foil = max(foil, scene_line(tail - .028, .004, s.aa) * smoothstep(.055, .074, edge));
-        if (side > 0.)
-            foil = max(foil, glider_star(p - float2(.572, -.451), s.aa));
+        float rim = max(scene_line(edge - .039, .009, s.aa), scene_line(edge - .064, .0023, s.aa));
+        float foil = max(rim, scene_line(tail - .028, .004, s.aa) * smoothstep(.055, .074, edge));
+        float star = side > 0. ? glider_star(p - float2(.572, -.451), s.aa) : 0.;
+        foil = max(foil, star);
         s.foil = c.markings * foil;
-        s.seam = c.markings * max(scene_line(tail, .0031, s.aa), scene_line(edge, .0045, s.aa));
+        float seam = max(scene_line(tail, .0031, s.aa), scene_line(edge, .0045, s.aa));
+        s.seam = c.markings * seam;
+        // Markings printed over a panel are their own parts.
+        if (c.markings > .5)
+            s.part = star > .5 ? 33. : rim > .5 ? 34. : seam > .5 ? 35. : s.part;
     }
     return s;
 }
