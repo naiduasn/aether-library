@@ -155,6 +155,21 @@ class Package(unittest.TestCase):
                 with self.assertRaisesRegex(lib.Invalid, error):
                     lib.check_package(d)
 
+    def test_surface_that_names_parts_needs_a_part_function(self):
+        with Copy() as d:
+            f = d / "components/lake.surface/component.json"
+            m = lib.load_json(f)
+            m["parts"] = [{"id": 0, "name": "water.lake"}]
+            m["digest"] = lib.component_digest(d / "components/lake.surface", m)
+            f.write_text(json.dumps(m))
+            with self.assertRaisesRegex(lib.Invalid, r"needs int lake_part\(\)"):
+                lib.check_package(d)
+            src = d / "components/lake.surface/lake.metal"
+            src.write_text(src.read_text() + "\nint lake_part(constant LakeControls& c, float3 o, float3 d, float t) { return 0; }\n")
+            m["digest"] = lib.component_digest(d / "components/lake.surface", m)
+            f.write_text(json.dumps(m))
+            lib.check_package(d)
+
     def test_include_is_rejected(self):
         with Copy() as d:
             src = d / "components/boat.shape/boat.metal"
