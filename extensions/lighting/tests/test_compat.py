@@ -23,6 +23,8 @@ SHADE_SIGNATURE = "float3 shade(float2 uv, float t, constant SceneData& data)"
 
 # Generated from the archived 37cad71c325f7d25545f9dfd9d64c8cb30966dc5 tree, then regenerated when subjects
 # gained named parts (PaperSample.part). Rendered frames of both starter films stayed bit-identical.
+# The fireflies baselines (one-wish, the-signal) were retaken again when firefly.emitter gained named parts and
+# firefly_part(): only the digest comment and the added function differ, and rendered frames stayed bit-identical.
 # Each pair covers the complete UTF-8 Metal source and the canonical JSON lock.
 LEGACY_BASELINES = {
     RAIN: (
@@ -34,12 +36,12 @@ LEGACY_BASELINES = {
         "24f0df139725cc09c21028ee18550b2a668dd188a1968ab14cd226b7707dd3fa",
     ),
     SIGNAL: (
-        "b2d54cceff0da2533416e62644cb8b5cec9d9dd173602028108edef1655afd36",
-        "69f00b481e0299c22319524a7a50f9bce0ab54f2c4c26677559fb39b5cc7893f",
+        "cd4a3d579fd4ddb92a558ca641c853d6d29327865e18da7f921c62d823f1cb57",
+        "384cf1423abb21f2ce2885aa56cf7bf90ed73b0d397744ce13ec035715e60bc1",
     ),
     "extensions/fireflies/examples/one-wish.json": (
-        "9e40c28fac87b84a6647a855fcb68eaa3250649c65a4df576cabb5d4328c4153",
-        "45fa6875db931dab584256950d71fe8ce26aa6f5e7c418124b6189dcf86ee54e",
+        "b56d5b6df7c726eb8fd9beaedcfc46fc847bba0ac7dd81d0f2c03558cb300734",
+        "a78823aae04ce8da28a0bcf885b42f8d1791a551d54a7cf1f7b18c8cb2836357",
     ),
     RIDGE: (
         "c3653a4de398e0097e3ee039877e70e3b918b6bc9b4e8dc6966f5b2e2022d854",

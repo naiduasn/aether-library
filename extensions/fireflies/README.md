@@ -24,6 +24,7 @@ FireflyState firefly_pulse(constant FireflyControls& c, int i, float t, float di
 FireflyState firefly_pulse_directed(constant FireflyControls& c, int i, float t, float distance_m, float3 home);
 float3 firefly_glow(constant FireflyControls& c, float3 o, float3 d, float3 pos, float intensity, float pixel_rad, float depth);
 float3 firefly_illuminance(constant FireflyControls& c, float3 p, float3 n, float3 pos, float intensity);
+int firefly_part(constant FireflyControls& c, float3 o, float3 d, thread const float3* pos, thread const float* intensity, float pixel_rad, float depth);
 
 float3 hover_home(constant HoverControls& c, int i);
 float3 hover_position(constant HoverControls& c, int i, float t, float3 carry_m);
@@ -31,6 +32,7 @@ float3 hover_position(constant HoverControls& c, int i, float t, float3 carry_m)
 
 - **Units:** metres, Y up. `t` is absolute film time in seconds; pass each shutter sample its own time. Every time control (`hero_start_s`, `lock_s`, `release_s`, `pulse_s`) takes absolute seconds or a cue with an optional `offset_s`; both compose to the same bytes. Colour is scene-linear. `intensity` is the illuminance at 1 m on a facing surface.
 - **Identity:** fly `i` in `[0, count)`. Fly 0 is the hero. The `seed` and `i` fix every fly's rhythm, answer order and phase, so the result is stable across runs. Flies outside the range are dark.
+- **Parts:** fly 0 is the part `fly.hero`, with tags `hero` and `firefly`. Flies 1 to 63 are the part `fly`, with the tag `firefly`. `count` is at most 64, so every fly has an id and nothing is shared. `firefly_part` returns the index of the fly whose glow is strongest along a camera ray, or -1 when none adds at least 1/512 of visible glow. A tie goes to the lower index. It takes the same `o`, `d`, `pixel_rad` and `depth` as `firefly_glow`. The motion supplies positions, not the emitter, so the host passes `pos[i]` and `intensity[i]` for the flies `0..count-1` at the frame's time, exactly as it does for `firefly_glow`. The index is the part id. Glow, illuminance and the picture are unchanged.
 - **Purity:** each function depends only on its arguments. It keeps no state and never wraps the clock, so seeking, repeating a frame and sampling in any order all give the same bits.
 - **Separation:** `hover_*` takes no light input, and `firefly_*` computes no positions. Changing a light cue cannot move a fly.
 

@@ -6,12 +6,14 @@
 using namespace simd;
 typedef unsigned int uint;
 #define constant const
+#define thread
 #define float3(...) simd_make_float3(__VA_ARGS__)
 #define float4(...) simd_make_float4(__VA_ARGS__)
 #include "controls.h"
 #include "../components/firefly.emitter/firefly.metal"
 #include "../components/hover.motion/hover.metal"
 #undef constant
+#undef thread
 
 static int failures = 0;
 #define CHECK(c)                                                                                                       \
@@ -218,6 +220,32 @@ static void glow_vs_light() {
     CHECK(std::fabs(g40 / g80 - 4.f) < .01f);
 }
 
+// The part under a ray is the fly with the strongest glow, ties go to the lower index, and -1 means none is visible.
+static void part() {
+    FireflyControls c = firefly_default();
+    simd_float3 o = float3(0.f, 1.f, -3.f), d = float3(0.f, 0.f, 1.f), pos[64];
+    float I[64];
+    for (int i = 0; i < 64; i++) {
+        pos[i] = float3(2.f + .5f * i, 1.f, 0.f); // well off the ray
+        I[i] = c.peak_intensity;
+    }
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == -1);
+    c.count = 64;
+    pos[63] = float3(.05f, 1.f, 0.f);
+    pos[9] = float3(0.f, 1.f, 0.f);
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == 9); // on the ray beats near it
+    I[9] = 0.f;
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == 63); // a dark fly is never the part, and 63 is reachable
+    pos[3] = pos[9] = pos[63];
+    I[3] = I[9] = I[63];
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == 3); // equal glow: the lower index
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 2.f) == -1);  // hidden behind the host's depth
+    c.count = 3;
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == -1); // flies at or past count are not looked at
+    c.count = 4;
+    CHECK(firefly_part(c, o, d, pos, I, .001f, 1e5f) == 3);
+}
+
 // Peak time of the directed flash for a fly at home, scanned in 1 ms steps from t0.
 static float peak_at(const FireflyControls& c, int i, float3 home, float t0) {
     float best = -1.f, at = 0.f;
@@ -281,6 +309,7 @@ int main() {
     motion();
     glow_vs_light();
     directed();
+    part();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

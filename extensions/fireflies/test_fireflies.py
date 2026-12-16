@@ -242,6 +242,19 @@ class Invalids(unittest.TestCase):
             with self.assertRaisesRegex(Invalid, "requires control light_count"):
                 lib.check_package(Path(tmp), [fireflies.REF])
 
+    def test_emitter_that_names_parts_needs_firefly_part(self):
+        parts = self.pkg.components["firefly.emitter"]["parts"]
+        self.assertEqual([p.get("id", p.get("ids")) for p in parts], [0, [1, 63]])
+        self.assertEqual(max(c["max"] for c in self.pkg.components["firefly.emitter"]["controls"] if c["name"] == "count"), 64)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in (lib.PACKAGE_FILE, lib.PRESETS_FILE, "components", "fixtures", "extensions"):
+                src = ROOT / name
+                (shutil.copytree if src.is_dir() else shutil.copy)(src, Path(tmp) / name)
+            src = Path(tmp) / "extensions/fireflies/components/firefly.emitter/firefly.metal"
+            src.write_text(src.read_text().replace("int firefly_part(", "int firefly_pick(", 1))
+            with self.assertRaisesRegex(Invalid, r"a emitter that names parts needs int firefly_part\(\)"):
+                lib.check_package(Path(tmp), [fireflies.REF])
+
 
 @unittest.skipUnless(shutil.which("clang++"), "clang++ not installed")
 class CpuAndCompile(unittest.TestCase):

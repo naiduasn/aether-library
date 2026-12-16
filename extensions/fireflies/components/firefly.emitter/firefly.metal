@@ -151,6 +151,26 @@ float3 firefly_glow(constant FireflyControls& c, float3 o, float3 d, float3 pos,
     return c.color * min(intensity * k / 3.14159265f, c.glow_max);
 }
 
+// Which fly a camera ray sees: the index of the fly whose glow is strongest along it, or -1 when none
+// adds a visible glow. pos[i] and intensity[i] are what the host passes firefly_glow for fly i at the
+// frame's time, for i < count; count is at most 64, the number of part ids. Glow itself is not changed.
+// The smallest glow that counts as visible is 1/512, about half a step of an 8 bit channel.
+int firefly_part(constant FireflyControls& c, float3 o, float3 d, thread const float3* pos, thread const float* intensity,
+                 float pixel_rad, float depth) {
+    int best = -1;
+    float top = 1.f / 512.f;
+    int n = c.count < 64 ? c.count : 64;
+    for (int i = 0; i < n; i++) {
+        float3 g = firefly_glow(c, o, d, pos[i], intensity[i], pixel_rad, depth);
+        float m = max(g.x, max(g.y, g.z));
+        if (m > top) {
+            top = m;
+            best = i;
+        }
+    }
+    return best;
+}
+
 // Actual illumination of a surface point p with unit normal n: inverse square, cosine, clamped
 // below light_near_m and windowed to zero at light_range_m. The halo never contributes.
 float3 firefly_illuminance(constant FireflyControls& c, float3 p, float3 n, float3 pos, float intensity) {

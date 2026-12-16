@@ -94,7 +94,14 @@ kernel void fireflies_compile_check(device float4* out [[buffer(0)]], uint id [[
     FireflyState sd = firefly_pulse_directed(i_flies, i, t, dist, home);
     float3 g = firefly_glow(i_flies, float3(0.f, 1.f, -3.f), float3(0.f, 0.f, 1.f), pos, s.intensity, .001f, 1.e5f);
     float3 e = firefly_illuminance(i_flies, float3(0.f, 0.f, 0.f), float3(0.f, 1.f, 0.f), pos, s.intensity);
-    out[id] = float4(g + e, s.cycles + s.lock + s.level + sd.level);
+    float3 ps[64];
+    float is[64];
+    for (int k = 0; k < 64; k++) {{
+        ps[k] = hover_position(i_meadow, k, t, float3(0.f, 0.f, 0.f));
+        is[k] = firefly_pulse(i_flies, k, t, 0.f).intensity;
+    }}
+    int part = firefly_part(i_flies, float3(0.f, 1.f, -3.f), float3(0.f, 0.f, 1.f), ps, is, .001f, 1.e5f);
+    out[id] = float4(g + e, s.cycles + s.lock + s.level + sd.level + float(part));
 }}
 """)
     (out / "fireflies_check.metal").write_text("".join(metal))
